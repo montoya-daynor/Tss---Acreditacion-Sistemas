@@ -28,35 +28,38 @@ public class PanelEstadisticas extends VerticalLayout {
                 .set("margin", "1rem 0 0.25rem 0");
 
         Paragraph descripcion = new Paragraph(
-                "Métricas de tendencia central (Media, Mediana) y dispersión (Desviación Estándar) " +
-                "calculadas a partir de las respuestas cuantitativas y escalas de los titulados.");
+                "Métricas de tendencia central (Media, Mediana, Moda), dispersión (Desviación, Varianza, CV) " +
+                "y posición calculadas a partir de las respuestas cuantitativas de los graduados (ARCUSUR).");
         descripcion.getStyle()
                 .set("color", "#555555")
                 .set("font-size", "0.9rem")
                 .set("margin-bottom", "1rem");
 
-        // CONTENEDOR DE TARJETAS KPI RESUMEN (RESPONSIVE GRID)
+        // CONTENEDOR DE TARJETAS KPI RESUMEN (RESPONSIVE GRID SIMÉTRICO)
         Div gridTarjetas = new Div();
         gridTarjetas.getStyle()
                 .set("display", "grid")
-                .set("grid-template-columns", "repeat(auto-fit, minmax(240px, 1fr))")
-                .set("gap", "1rem")
+                .set("grid-template-columns", "repeat(auto-fit, minmax(270px, 1fr))")
+                .set("gap", "1.25rem")
                 .set("width", "100%")
-                .set("margin-bottom", "1.25rem");
+                .set("margin-bottom", "1.5rem");
 
         for (MetricaEstadistica m : metricas) {
             gridTarjetas.add(crearTarjetaMetrica(m));
         }
 
-        // TABLA ESTRUCTURADA DE INDICADORES
+        // TABLA ESTRUCTURADA DE INDICADORES COMPLETOS (ARCUSUR Y CALIDAD)
         Grid<MetricaEstadistica> tabla = new Grid<>(MetricaEstadistica.class, false);
         tabla.addColumn(MetricaEstadistica::variable).setHeader("Variable Evaluada").setFlexGrow(2);
         tabla.addColumn(m -> String.format(LOC_ES, "%.2f", m.media())).setHeader("Media (x̄)").setAutoWidth(true);
         tabla.addColumn(m -> String.format(LOC_ES, "%.2f", m.mediana())).setHeader("Mediana (Me)").setAutoWidth(true);
+        tabla.addColumn(m -> String.format(LOC_ES, "%.2f", m.moda())).setHeader("Moda (Mo)").setAutoWidth(true);
         tabla.addColumn(m -> String.format(LOC_ES, "± %.2f", m.desviacionEstandar())).setHeader("Desv. Estándar (s)").setAutoWidth(true);
-        tabla.addColumn(m -> String.format(LOC_ES, "%.1f", m.min())).setHeader("Mínimo").setAutoWidth(true);
-        tabla.addColumn(m -> String.format(LOC_ES, "%.1f", m.max())).setHeader("Máximo").setAutoWidth(true);
-        tabla.addColumn(MetricaEstadistica::muestra).setHeader("Muestra (N)").setAutoWidth(true);
+        tabla.addColumn(m -> String.format(LOC_ES, "%.2f", m.varianza())).setHeader("Varianza (s²)").setAutoWidth(true);
+        tabla.addColumn(m -> String.format(LOC_ES, "%.1f%%", m.coeficienteVariacion())).setHeader("CV (%)").setAutoWidth(true);
+        tabla.addColumn(m -> String.format(LOC_ES, "[%.1f / %.1f]", m.q1(), m.q3())).setHeader("Cuartiles [Q1 / Q3]").setAutoWidth(true);
+        tabla.addColumn(MetricaEstadistica::asimetria).setHeader("Distribución").setAutoWidth(true);
+        tabla.addColumn(MetricaEstadistica::muestra).setHeader("N").setAutoWidth(true);
 
         tabla.setItems(metricas);
         tabla.setAllRowsVisible(true);
@@ -95,70 +98,165 @@ public class PanelEstadisticas extends VerticalLayout {
         }
     }
 
-    // TARJETA INDIVIDUAL DE MÉTRICA CON DISEÑO MODERNO
+    // TARJETA INDIVIDUAL DE MÉTRICA CON DISEÑO PROFESIONAL Y SIMÉTRICO
     private Div crearTarjetaMetrica(MetricaEstadistica m) {
         Div card = new Div();
         card.getStyle()
                 .set("background", "#ffffff")
-                .set("border-radius", "8px")
-                .set("padding", "1rem")
+                .set("border-radius", "12px")
+                .set("padding", "1.25rem")
                 .set("border", "1px solid #e2e8f0")
                 .set("border-top", "4px solid #003366")
-                .set("box-shadow", "0 2px 4px rgba(0,0,0,0.05)")
+                .set("box-shadow", "0 4px 6px -1px rgba(0, 0, 0, 0.05), 0 2px 4px -2px rgba(0, 0, 0, 0.05)")
                 .set("display", "flex")
                 .set("flex-direction", "column")
-                .set("gap", "0.5rem");
+                .set("justify-content", "space-between")
+                .set("min-height", "230px")
+                .set("box-sizing", "border-box");
+
+        // 1. FILA SUPERIOR: TÍTULO UNIFORME Y BADGE DE MUESTRA N
+        Div cabecera = new Div();
+        cabecera.getStyle()
+                .set("display", "flex")
+                .set("justify-content", "space-between")
+                .set("align-items", "flex-start")
+                .set("gap", "0.75rem")
+                .set("margin-bottom", "0.75rem");
 
         Span titulo = new Span(m.variable());
         titulo.getStyle()
                 .set("font-weight", "600")
                 .set("font-size", "0.95rem")
-                .set("color", "#1e293b");
+                .set("color", "#0f172a")
+                .set("line-height", "1.35")
+                .set("min-height", "2.7rem")
+                .set("display", "flex")
+                .set("align-items", "center");
 
-        // VALOR PRINCIPAL (MEDIA)
+        Span badgeN = new Span("N = " + m.muestra());
+        badgeN.getStyle()
+                .set("font-size", "0.72rem")
+                .set("font-weight", "600")
+                .set("color", "#475569")
+                .set("background", "#f1f5f9")
+                .set("padding", "0.2rem 0.55rem")
+                .set("border-radius", "9999px")
+                .set("border", "1px solid #e2e8f0")
+                .set("white-space", "nowrap");
+
+        cabecera.add(titulo, badgeN);
+
+        // 2. BLOQUE CENTRAL: MEDIA DESTACADA CON ETIQUETA SUPERIOR
         Div bloqueMedia = new Div();
-        Span lblMedia = new Span("Media: ");
-        lblMedia.getStyle().set("color", "#64748b").set("font-size", "0.85rem");
+        bloqueMedia.getStyle()
+                .set("display", "flex")
+                .set("justify-content", "space-between")
+                .set("align-items", "flex-end")
+                .set("margin-bottom", "0.85rem");
+
+        Div grupoMedia = new Div();
+        Span etiquetaMedia = new Span("PROMEDIO (MEDIA)");
+        etiquetaMedia.getStyle()
+                .set("display", "block")
+                .set("font-size", "0.68rem")
+                .set("font-weight", "700")
+                .set("letter-spacing", "0.5px")
+                .set("color", "#64748b")
+                .set("text-transform", "uppercase")
+                .set("margin-bottom", "0.2rem");
 
         Span valMedia = new Span(String.format(LOC_ES, "%.2f", m.media()));
         valMedia.getStyle()
-                .set("font-size", "1.6rem")
-                .set("font-weight", "700")
-                .set("color", "#003366");
+                .set("font-size", "1.9rem")
+                .set("font-weight", "800")
+                .set("color", "#003366")
+                .set("line-height", "1");
 
-        bloqueMedia.add(lblMedia, valMedia);
+        grupoMedia.add(etiquetaMedia, valMedia);
 
-        // DETALLE DE MEDIANA Y DESVIACIÓN ESTÁNDAR
-        Div filaDetalles = new Div();
-        filaDetalles.getStyle()
-                .set("display", "flex")
-                .set("justify-content", "space-between")
-                .set("border-top", "1px solid #f1f5f9")
-                .set("padding-top", "0.5rem")
-                .set("font-size", "0.85rem")
-                .set("color", "#475569");
+        Span badgeForma = new Span(m.asimetria().contains("derecha") ? "Asimétrica (+)" : (m.asimetria().contains("izquierda") ? "Asimétrica (-)" : "Simétrica"));
+        badgeForma.getStyle()
+                .set("font-size", "0.68rem")
+                .set("font-weight", "600")
+                .set("color", "#0369a1")
+                .set("background", "#e0f2fe")
+                .set("padding", "0.2rem 0.5rem")
+                .set("border-radius", "4px")
+                .set("white-space", "nowrap");
 
-        Span spanMediana = new Span("Mediana: " + String.format(LOC_ES, "%.2f", m.mediana()));
-        spanMediana.getStyle().set("font-weight", "500");
+        bloqueMedia.add(grupoMedia, badgeForma);
 
-        Span spanDesv = new Span("Desv: ±" + String.format(LOC_ES, "%.2f", m.desviacionEstandar()));
-        spanDesv.getStyle().set("font-weight", "500").set("color", "#d97706");
+        // 3. MICRO-GRID SIMÉTRICO: 3 COLUMNAS PARA MEDIANA, DESVIACIÓN Y CV
+        Div microGrid = new Div();
+        microGrid.getStyle()
+                .set("display", "grid")
+                .set("grid-template-columns", "1fr 1fr 1fr")
+                .set("gap", "0.5rem")
+                .set("background", "#f8fafc")
+                .set("border", "1px solid #e2e8f0")
+                .set("border-radius", "8px")
+                .set("padding", "0.55rem 0.4rem")
+                .set("margin-bottom", "0.75rem")
+                .set("text-align", "center");
 
-        filaDetalles.add(spanMediana, spanDesv);
+        microGrid.add(
+                crearCeldaMicroGrid("MEDIANA", String.format(LOC_ES, "%.2f", m.mediana()), "#1e293b"),
+                crearCeldaMicroGrid("DESV. (s)", String.format(LOC_ES, "±%.2f", m.desviacionEstandar()), "#d97706"),
+                crearCeldaMicroGrid("CV (%)", String.format(LOC_ES, "%.1f%%", m.coeficienteVariacion()), "#0284c7")
+        );
 
-        // PIE DE TARJETA: MUESTRA Y RANGO
+        // 4. PIE DE TARJETA: CUARTILES Y RANGO
         Div filaPie = new Div();
         filaPie.getStyle()
                 .set("display", "flex")
                 .set("justify-content", "space-between")
+                .set("align-items", "center")
+                .set("border-top", "1px solid #f1f5f9")
+                .set("padding-top", "0.5rem")
                 .set("font-size", "0.75rem")
-                .set("color", "#94a3b8");
+                .set("color", "#64748b");
 
-        Span rango = new Span("Rango: [" + String.format(LOC_ES, "%.1f", m.min()) + " - " + String.format(LOC_ES, "%.1f", m.max()) + "]");
-        Span n = new Span("N = " + m.muestra());
+        Span spanCuartiles = new Span("Q1-Q3: [" + String.format(LOC_ES, "%.1f", m.q1()) + " - " + String.format(LOC_ES, "%.1f", m.q3()) + "]");
+        spanCuartiles.getStyle().set("font-weight", "500");
 
-        filaPie.add(rango, n);
-        card.add(titulo, bloqueMedia, filaDetalles, filaPie);
+        Span spanRango = new Span("Rango: [" + String.format(LOC_ES, "%.1f", m.min()) + " - " + String.format(LOC_ES, "%.1f", m.max()) + "]");
+        spanRango.getStyle().set("font-weight", "500");
+
+        filaPie.add(spanCuartiles, spanRango);
+
+        // ENSAMBLAR TARJETA
+        Div parteSuperior = new Div(cabecera, bloqueMedia, microGrid);
+        card.add(parteSuperior, filaPie);
+
         return card;
+    }
+
+    // CELDA INDIVIDUAL DEL MICRO-GRID PARA ALINEACIÓN PERFECTA
+    private Div crearCeldaMicroGrid(String etiqueta, String valor, String colorValor) {
+        Div col = new Div();
+        col.getStyle()
+                .set("display", "flex")
+                .set("flex-direction", "column")
+                .set("align-items", "center")
+                .set("justify-content", "center");
+
+        Span lbl = new Span(etiqueta);
+        lbl.getStyle()
+                .set("font-size", "0.65rem")
+                .set("font-weight", "700")
+                .set("color", "#64748b")
+                .set("letter-spacing", "0.3px")
+                .set("margin-bottom", "0.15rem")
+                .set("text-transform", "uppercase");
+
+        Span val = new Span(valor);
+        val.getStyle()
+                .set("font-size", "0.92rem")
+                .set("font-weight", "700")
+                .set("color", colorValor)
+                .set("white-space", "nowrap");
+
+        col.add(lbl, val);
+        return col;
     }
 }

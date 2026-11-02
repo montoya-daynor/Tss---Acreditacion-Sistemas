@@ -110,23 +110,22 @@ public class ReporteService {
         return matriz;
     }
 
-    // CÁLCULO DE MEDIA, MEDIANA Y DESVIACIÓN ESTÁNDAR PARA UNA SERIE DE DATOS
+    // CÁLCULO DE MÉTRICAS ESTADÍSTICAS COMPLETAS (TENDENCIA CENTRAL, DISPERSIÓN, POSICIÓN Y CALIDAD)
     public MetricaEstadistica calcularMetrica(String nombreVariable, List<Double> valores) {
         if (valores == null || valores.isEmpty()) {
             return new MetricaEstadistica(nombreVariable, 0.0, 0.0, 0.0, 0.0, 0.0, 0);
         }
-        int n = valores.size();
-        List<Double> ordenados = valores.stream().sorted().toList();
+        List<Double> ordenados = valores.stream().filter(Objects::nonNull).sorted().toList();
+        if (ordenados.isEmpty()) {
+            return new MetricaEstadistica(nombreVariable, 0.0, 0.0, 0.0, 0.0, 0.0, 0);
+        }
+        int n = ordenados.size();
 
         double suma = ordenados.stream().mapToDouble(Double::doubleValue).sum();
         double media = suma / n;
 
-        double mediana;
-        if (n % 2 == 1) {
-            mediana = ordenados.get(n / 2);
-        } else {
-            mediana = (ordenados.get((n / 2) - 1) + ordenados.get(n / 2)) / 2.0;
-        }
+        double mediana = calcularMediana(ordenados);
+        double moda = calcularModa(ordenados);
 
         double varianza = 0.0;
         if (n > 1) {
@@ -137,16 +136,40 @@ public class ReporteService {
             varianza = sumCuadrados / (n - 1);
         }
         double desvEstandar = Math.sqrt(varianza);
+        double cv = media != 0.0 ? (desvEstandar / media) * 100.0 : 0.0;
+
         double min = ordenados.get(0);
         double max = ordenados.get(n - 1);
+        double rango = max - min;
+
+        double[] cuartiles = calcularCuartiles(ordenados);
+        double q1 = cuartiles[0];
+        double q2 = cuartiles[1];
+        double q3 = cuartiles[2];
+        double iqr = Math.max(0.0, q3 - q1);
+
+        double p90 = calcularPercentil(ordenados, 90.0);
+        List<Double> outliers = detectarOutliers(ordenados, q1, q3);
+        String asimetria = determinarAsimetria(media, mediana);
 
         return new MetricaEstadistica(
                 nombreVariable,
                 redondear(media, 2),
                 redondear(mediana, 2),
+                redondear(moda, 2),
+                redondear(varianza, 2),
                 redondear(desvEstandar, 2),
+                redondear(cv, 2),
                 redondear(min, 2),
                 redondear(max, 2),
+                redondear(rango, 2),
+                redondear(q1, 2),
+                redondear(q2, 2),
+                redondear(q3, 2),
+                redondear(iqr, 2),
+                redondear(p90, 2),
+                outliers,
+                asimetria,
                 n
         );
     }
@@ -313,20 +336,174 @@ public class ReporteService {
                 .collect(Collectors.toList());
     }
 
-    // AUXILIARES MATEMÁTICOS INTERNOS
-    private double calcularMediana(List<Double> ordenados) {
-        if (ordenados.isEmpty()) return 0.0;
+    // AUXILIARES MATEMÁTICOS Y ESTADÍSTICOS
+    public double calcularMediana(List<Double> ordenados) {
+        if (ordenados == null || ordenados.isEmpty()) return 0.0;
         int n = ordenados.size();
         return n % 2 == 1
                 ? redondear(ordenados.get(n / 2), 2)
                 : redondear((ordenados.get((n / 2) - 1) + ordenados.get(n / 2)) / 2.0, 2);
     }
 
-    private double calcularDesv(List<Double> ordenados) {
-        if (ordenados.size() < 2) return 0.0;
+    public double calcularDesv(List<Double> ordenados) {
+        if (ordenados == null || ordenados.size() < 2) return 0.0;
         double media = ordenados.stream().mapToDouble(Double::doubleValue).average().orElse(0);
         double sumCuad = ordenados.stream().mapToDouble(v -> Math.pow(v - media, 2)).sum();
         return redondear(Math.sqrt(sumCuad / (ordenados.size() - 1)), 2);
+    }
+
+    public double calcularModa(List<Double> ordenados) {
+        if (ordenados == null || ordenados.isEmpty()) return 0.0;
+        Map<Double, Long> frecuencias = new LinkedHashMap<>();
+        for (Double v : ordenados) {
+            frecuencias.put(v, frecuencias.getOrDefault(v, 0L) + 1L);
+        }
+        long maxFrec = 0;
+        double moda = ordenados.get(0);
+        for (Map.Entry<Double, Long> entry : frecuencias.entrySet()) {
+            if (entry.getValue() > maxFrec) {
+                maxFrec = entry.getValue();
+                moda = entry.getKey();
+            }
+        }
+        return redondear(moda, 2);
+    }
+
+    public double[] calcularCuartiles(List<Double> ordenados) {
+        if (ordenados == null || ordenados.isEmpty()) {
+            return new double[]{0.0, 0.0, 0.0};
+        }
+        int n = ordenados.size();
+        if (n == 1) {
+            double v = ordenados.get(0);
+            return new double[]{v, v, v};
+        }
+        double q2 = calcularMediana(ordenados);
+        List<Double> lowerHalf = ordenados.subList(0, n / 2);
+        List<Double> upperHalf = ordenados.subList(n % 2 == 1 ? (n / 2) + 1 : n / 2, n);
+        double q1 = calcularMediana(lowerHalf);
+        double q3 = calcularMediana(upperHalf);
+        return new double[]{redondear(q1, 2), redondear(q2, 2), redondear(q3, 2)};
+    }
+
+    public double calcularPercentil(List<Double> ordenados, double percentil) {
+        if (ordenados == null || ordenados.isEmpty()) return 0.0;
+        int n = ordenados.size();
+        if (n == 1) return redondear(ordenados.get(0), 2);
+        double pos = (percentil / 100.0) * (n - 1);
+        int base = (int) pos;
+        double frac = pos - base;
+        if (base + 1 < n) {
+            return redondear(ordenados.get(base) + frac * (ordenados.get(base + 1) - ordenados.get(base)), 2);
+        } else {
+            return redondear(ordenados.get(base), 2);
+        }
+    }
+
+    public List<Double> detectarOutliers(List<Double> ordenados, double q1, double q3) {
+        if (ordenados == null || ordenados.isEmpty()) return Collections.emptyList();
+        double iqr = q3 - q1;
+        double limiteInf = q1 - 1.5 * iqr;
+        double limiteSup = q3 + 1.5 * iqr;
+        return ordenados.stream()
+                .filter(v -> v < limiteInf || v > limiteSup)
+                .map(v -> redondear(v, 2))
+                .toList();
+    }
+
+    public String determinarAsimetria(double media, double mediana) {
+        double diff = media - mediana;
+        if (Math.abs(diff) < 0.05) {
+            return "Simétrica";
+        } else if (diff > 0) {
+            return "Asimétrica a la derecha (sesgo positivo)";
+        } else {
+            return "Asimétrica a la izquierda (sesgo negativo)";
+        }
+    }
+
+    // GENERACIÓN DE TABLA DE FRECUENCIA SIMPLE
+    public List<FrecuenciaSimple> generarTablaFrecuenciaSimple(List<Double> valores) {
+        if (valores == null || valores.isEmpty()) return Collections.emptyList();
+        List<Double> ordenados = valores.stream().filter(Objects::nonNull).sorted().toList();
+        long total = ordenados.size();
+
+        Map<Double, Long> frecuencias = new LinkedHashMap<>();
+        for (Double v : ordenados) {
+            frecuencias.put(v, frecuencias.getOrDefault(v, 0L) + 1L);
+        }
+
+        List<FrecuenciaSimple> filas = new ArrayList<>();
+        long acumulada = 0;
+        for (Map.Entry<Double, Long> entry : frecuencias.entrySet()) {
+            long fi = entry.getValue();
+            acumulada += fi;
+            double hi = (double) fi / total;
+            filas.add(new FrecuenciaSimple(
+                    entry.getKey(),
+                    fi,
+                    redondear(hi, 4),
+                    acumulada,
+                    redondear(hi * 100.0, 2)
+            ));
+        }
+        return filas;
+    }
+
+    // GENERACIÓN DE TABLA POR INTERVALOS DE CLASE
+    public List<IntervaloFrecuencia> generarTablaIntervalos(List<Double> valores, int numIntervalos) {
+        if (valores == null || valores.isEmpty()) return Collections.emptyList();
+        List<Double> ordenados = valores.stream().filter(Objects::nonNull).sorted().toList();
+        int n = ordenados.size();
+        double min = ordenados.get(0);
+        double max = ordenados.get(n - 1);
+
+        if (numIntervalos <= 0) {
+            // Regla de Sturges: k = 1 + 3.322 * log10(n)
+            numIntervalos = Math.max(3, (int) Math.round(1 + 3.322 * Math.log10(n)));
+        }
+
+        double rango = max - min;
+        double amplitud = rango == 0 ? 1.0 : (rango / numIntervalos);
+
+        List<IntervaloFrecuencia> resultado = new ArrayList<>();
+        long acumulada = 0;
+
+        for (int i = 0; i < numIntervalos; i++) {
+            double limInf = min + i * amplitud;
+            double limSup = (i == numIntervalos - 1) ? max : min + (i + 1) * amplitud;
+            double marcaClase = (limInf + limSup) / 2.0;
+
+            final int idx = i;
+            final int totalK = numIntervalos;
+            long count = ordenados.stream().filter(v -> {
+                if (idx == totalK - 1) {
+                    return v >= limInf && v <= limSup;
+                } else {
+                    return v >= limInf && v < limSup;
+                }
+            }).count();
+
+            acumulada += count;
+            double hi = (double) count / n;
+            String formatoIntervalo = String.format("[%s - %s%s",
+                    redondear(limInf, 1),
+                    redondear(limSup, 1),
+                    (idx == totalK - 1 ? "]" : ")")
+            );
+
+            resultado.add(new IntervaloFrecuencia(
+                    formatoIntervalo,
+                    redondear(limInf, 2),
+                    redondear(limSup, 2),
+                    redondear(marcaClase, 2),
+                    count,
+                    redondear(hi, 4),
+                    acumulada,
+                    redondear(hi * 100.0, 2)
+            ));
+        }
+        return resultado;
     }
 
     // ─── HU2: DEMANDA DE POSGRADO ───────────────────────────────────────────────
@@ -977,28 +1154,41 @@ public class ReporteService {
         Cell gt = totRow.createCell(areas.length + 1); gt.setCellValue(gran); gt.setCellStyle(estHeader);
     }
 
-    // HOJA DE MÉTRICAS ESTADÍSTICAS: MEDIA, MEDIANA, DESVIACIÓN ESTÁNDAR
+    // HOJA DE MÉTRICAS ESTADÍSTICAS COMPLETAS (ARCUSUR Y CALIDAD)
     private void crearHojaEstadisticas(XSSFWorkbook wb, List<MetricaEstadistica> metricas,
             XSSFCellStyle estTitulo, XSSFCellStyle estHeader, XSSFCellStyle estDato) {
         Sheet s = wb.createSheet("Estadísticas");
         s.setColumnWidth(0, 11000);
-        s.setColumnWidth(1, 4000);
-        s.setColumnWidth(2, 4000);
-        s.setColumnWidth(3, 4500);
-        s.setColumnWidth(4, 3000);
-        s.setColumnWidth(5, 3000);
-        s.setColumnWidth(6, 3000);
+        s.setColumnWidth(1, 3500);
+        s.setColumnWidth(2, 3500);
+        s.setColumnWidth(3, 3500);
+        s.setColumnWidth(4, 4000);
+        s.setColumnWidth(5, 3500);
+        s.setColumnWidth(6, 3500);
+        s.setColumnWidth(7, 3000);
+        s.setColumnWidth(8, 3000);
+        s.setColumnWidth(9, 3000);
+        s.setColumnWidth(10, 3000);
+        s.setColumnWidth(11, 3000);
+        s.setColumnWidth(12, 3000);
+        s.setColumnWidth(13, 3000);
+        s.setColumnWidth(14, 8000);
+        s.setColumnWidth(15, 3000);
 
         Row tRow = s.createRow(0);
         tRow.setHeightInPoints(20);
         Cell tCell = tRow.createCell(0);
-        tCell.setCellValue("Análisis Estadístico Descriptivo — Media, Mediana y Desviación Estándar");
+        tCell.setCellValue("Análisis Estadístico Descriptivo — Tendencia Central, Dispersión y Posición (ARCUSUR)");
         tCell.setCellStyle(estTitulo);
-        s.addMergedRegion(new CellRangeAddress(0, 0, 0, 6));
+        s.addMergedRegion(new CellRangeAddress(0, 0, 0, 15));
 
         Row hRow = s.createRow(1);
         hRow.setHeightInPoints(16);
-        String[] headers = {"Variable Evaluada", "Media (x̄)", "Mediana (Me)", "Desv. Estándar (s)", "Mínimo", "Máximo", "Muestra (N)"};
+        String[] headers = {
+            "Variable Evaluada", "Media (x̄)", "Mediana (Me)", "Moda (Mo)", "Desv. Estándar (s)",
+            "Varianza (s²)", "CV (%)", "Mínimo", "Máximo", "Rango (R)", "Q1", "Q3", "IQR", "P90",
+            "Distribución", "Muestra (N)"
+        };
         for (int i = 0; i < headers.length; i++) {
             Cell c = hRow.createCell(i);
             c.setCellValue(headers[i]);
@@ -1011,10 +1201,19 @@ public class ReporteService {
             Cell c0 = row.createCell(0); c0.setCellValue(m.variable()); c0.setCellStyle(estDato);
             Cell c1 = row.createCell(1); c1.setCellValue(m.media()); c1.setCellStyle(estDato);
             Cell c2 = row.createCell(2); c2.setCellValue(m.mediana()); c2.setCellStyle(estDato);
-            Cell c3 = row.createCell(3); c3.setCellValue(m.desviacionEstandar()); c3.setCellStyle(estDato);
-            Cell c4 = row.createCell(4); c4.setCellValue(m.min()); c4.setCellStyle(estDato);
-            Cell c5 = row.createCell(5); c5.setCellValue(m.max()); c5.setCellStyle(estDato);
-            Cell c6 = row.createCell(6); c6.setCellValue(m.muestra()); c6.setCellStyle(estDato);
+            Cell c3 = row.createCell(3); c3.setCellValue(m.moda()); c3.setCellStyle(estDato);
+            Cell c4 = row.createCell(4); c4.setCellValue(m.desviacionEstandar()); c4.setCellStyle(estDato);
+            Cell c5 = row.createCell(5); c5.setCellValue(m.varianza()); c5.setCellStyle(estDato);
+            Cell c6 = row.createCell(6); c6.setCellValue(m.coeficienteVariacion()); c6.setCellStyle(estDato);
+            Cell c7 = row.createCell(7); c7.setCellValue(m.min()); c7.setCellStyle(estDato);
+            Cell c8 = row.createCell(8); c8.setCellValue(m.max()); c8.setCellStyle(estDato);
+            Cell c9 = row.createCell(9); c9.setCellValue(m.rango()); c9.setCellStyle(estDato);
+            Cell c10 = row.createCell(10); c10.setCellValue(m.q1()); c10.setCellStyle(estDato);
+            Cell c11 = row.createCell(11); c11.setCellValue(m.q3()); c11.setCellStyle(estDato);
+            Cell c12 = row.createCell(12); c12.setCellValue(m.iqr()); c12.setCellStyle(estDato);
+            Cell c13 = row.createCell(13); c13.setCellValue(m.percentil90()); c13.setCellStyle(estDato);
+            Cell c14 = row.createCell(14); c14.setCellValue(m.asimetria()); c14.setCellStyle(estDato);
+            Cell c15 = row.createCell(15); c15.setCellValue(m.muestra()); c15.setCellStyle(estDato);
         }
     }
 

@@ -9,8 +9,15 @@ import com.vaadin.flow.component.dependency.JsModule;
 @JsModule("./echarts-chart.js")
 public class EChartsComponent extends Component {
 
+    private String optionsJson;
+
     // PASA LAS OPCIONES AL WEB COMPONENT VIA PROPIEDAD DE TEXTO
     public void setOptions(String optionsJson) {
+        this.optionsJson = optionsJson;
         getElement().setProperty("optionsJson", optionsJson);
+    }
+
+    public String getOptions() {
+        return optionsJson;
     }
 }

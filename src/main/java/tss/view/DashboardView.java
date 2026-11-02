@@ -28,11 +28,14 @@ public class DashboardView extends VerticalLayout {
 
         List<RespuestaTitulado> datos = tituladoService.listarTodos();
         GraficosFactory graficos = new GraficosFactory(reporteService);
+        List<tss.service.MetricaEstadistica> metricas = reporteService.calcularEstadisticasDescriptivas(datos);
 
-        // SECCIÓN SUPERIOR: TÍTULO Y EXPORTACIÓN / CARGA CSV
+        // SECCIÓN SUPERIOR: TÍTULO, EXPORTACIÓN, ANÁLISIS ESTADÍSTICO, DISTRIBUCIÓN DE CALIDAD Y DATOS
         add(
-            new H2("Dashboard — Análisis de Mercado Ingeniería en Sistemas"),
+            new H2("Dashboard — Análisis de Mercado e Indicadores Estadísticos"),
             new PanelExportacion(reporteService, importService),
+            new tss.view.componente.dashboard.PanelEstadisticas(metricas, graficos.metricasEstadisticas(metricas)),
+            new tss.view.componente.dashboard.PanelDistribucionCalidad(datos, reporteService, graficos),
             new H3("Respuestas Recibidas (" + datos.size() + ")"),
             new TablaRespuestas(datos)
         );

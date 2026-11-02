@@ -9,6 +9,7 @@ import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 import java.util.function.Function;
+import java.util.Locale;
 import java.util.stream.Collectors;
 
 // FÁBRICA DE GRÁFICOS ECHARTS PARA EL DASHBOARD
@@ -266,6 +267,280 @@ public class GraficosFactory {
               ]
             }
             """.formatted(categorias, medias, medianas, desviaciones);
+
+        EChartsComponent chart = new EChartsComponent();
+        chart.setOptions(json);
+        return chart;
+    }
+
+    // ─── GRÁFICOS DE CALIDAD Y VALIDACIÓN (FASE 3 - NORMA METODOLÓGICA) ──────────
+
+    // 1. DIAGRAMA DE CAJA Y BIGOTES (BOXPLOT) CON VALORES ATÍPICOS (OUTLIERS)
+    public EChartsComponent boxplotConOutliers(MetricaEstadistica m, String etiquetaVariable, String unidad) {
+        double iqr = m.iqr() > 0 ? m.iqr() : (m.q3() - m.q1());
+        double limSup = m.q3() + 1.5 * iqr;
+        double bigoteSup = m.outliers().isEmpty() ? m.max() : limSup;
+        double bigoteInf = m.min();
+
+        // Outliers con formato JSON estrictamente válido y nombres para tooltips amigables
+        String outliersJson = m.outliers().stream()
+                .map(v -> String.format(Locale.US,
+                        "{\"name\": \"Outlier: %.0f %s\", \"value\": [0, %.2f]}",
+                        v, unidad, v))
+                .collect(Collectors.joining(","));
+
+        String boxData = String.format(Locale.US, "[%.2f, %.2f, %.2f, %.2f, %.2f]",
+                bigoteInf, m.q1(), m.mediana(), m.q3(), bigoteSup);
+
+        String json = """
+            {
+              "tooltip": {
+                "trigger": "item",
+                "axisPointer": { "type": "shadow" }
+              },
+              "toolbox": {
+                "top": 5,
+                "right": 15,
+                "feature": {
+                  "saveAsImage": { "title": "Descargar PNG" }
+                }
+              },
+              "legend": {
+                "top": 5,
+                "left": "center",
+                "icon": "roundRect",
+                "data": ["Distribución", "Outliers"],
+                "textStyle": { "fontSize": 12, "color": "#475569" }
+              },
+              "grid": {
+                "top": 45,
+                "left": 50,
+                "right": 30,
+                "bottom": 55,
+                "containLabel": true
+              },
+              "xAxis": {
+                "type": "category",
+                "data": ["%s"],
+                "axisLabel": {
+                  "fontSize": 12,
+                  "fontWeight": "600",
+                  "color": "#1e293b",
+                  "margin": 14
+                }
+              },
+              "yAxis": {
+                "type": "value",
+                "name": "%s",
+                "nameTextStyle": { "color": "#64748b", "fontSize": 11, "padding": [0, 0, 0, 8] },
+                "splitLine": { "lineStyle": { "type": "dashed", "color": "#e2e8f0" } }
+              },
+              "series": [
+                {
+                  "name": "Distribución",
+                  "type": "boxplot",
+                  "boxWidth": [36, 56],
+                  "data": [
+                    %s
+                  ],
+                  "itemStyle": {
+                    "borderColor": "#0284c7",
+                    "borderWidth": 2,
+                    "color": "#e0f2fe"
+                  }
+                },
+                {
+                  "name": "Outliers",
+                  "type": "scatter",
+                  "data": [%s],
+                  "itemStyle": {
+                    "color": "#ef4444",
+                    "borderColor": "#ffffff",
+                    "borderWidth": 2,
+                    "shadowBlur": 4,
+                    "shadowColor": "rgba(239, 68, 68, 0.4)"
+                  },
+                  "symbolSize": 10
+                }
+              ]
+            }
+            """.formatted(etiquetaVariable, unidad, boxData, outliersJson);
+
+        EChartsComponent chart = new EChartsComponent();
+        chart.setOptions(json);
+        return chart;
+    }
+
+    // 2. HISTOGRAMA Y POLÍGONO DE FRECUENCIAS (REGLA DE STURGES)
+    public EChartsComponent histogramaPoligono(List<tss.service.IntervaloFrecuencia> intervalos, String titulo, String unidadX) {
+        String categorias = intervalos.stream()
+                .map(i -> "\"" + i.intervalo().replace("\"", "\\\"") + "\"")
+                .collect(Collectors.joining(","));
+
+        String frecuencias = intervalos.stream()
+                .map(i -> String.valueOf(i.frecuenciaAbsoluta()))
+                .collect(Collectors.joining(","));
+
+        String json = """
+            {
+              "tooltip": {
+                "trigger": "axis",
+                "axisPointer": { "type": "shadow" }
+              },
+              "toolbox": {
+                "top": 5,
+                "right": 15,
+                "feature": {
+                  "saveAsImage": { "title": "Descargar PNG" }
+                }
+              },
+              "legend": {
+                "top": 5,
+                "left": "center",
+                "icon": "roundRect",
+                "data": ["Frecuencia Absoluta (fi)", "Polígono de Tendencia"],
+                "textStyle": { "fontSize": 12, "color": "#475569" }
+              },
+              "grid": {
+                "top": 45,
+                "left": 50,
+                "right": 30,
+                "bottom": 55,
+                "containLabel": true
+              },
+              "xAxis": {
+                "type": "category",
+                "data": [%s],
+                "axisLabel": {
+                  "interval": 0,
+                  "rotate": 25,
+                  "fontSize": 10,
+                  "color": "#475569",
+                  "margin": 14
+                }
+              },
+              "yAxis": {
+                "type": "value",
+                "name": "Graduados (fi)",
+                "nameTextStyle": { "color": "#64748b", "fontSize": 11, "padding": [0, 0, 0, 8] },
+                "splitLine": { "lineStyle": { "type": "dashed", "color": "#e2e8f0" } }
+              },
+              "series": [
+                {
+                  "name": "Frecuencia Absoluta (fi)",
+                  "type": "bar",
+                  "barWidth": "80%%",
+                  "data": [%s],
+                  "itemStyle": {
+                    "color": "#0284c7",
+                    "borderRadius": [4, 4, 0, 0]
+                  },
+                  "label": {
+                    "show": true,
+                    "position": "top",
+                    "fontSize": 11,
+                    "color": "#0369a1",
+                    "fontWeight": "bold"
+                  }
+                },
+                {
+                  "name": "Polígono de Tendencia",
+                  "type": "line",
+                  "smooth": true,
+                  "data": [%s],
+                  "itemStyle": { "color": "#d97706" },
+                  "lineStyle": { "width": 3 }
+                }
+              ]
+            }
+            """.formatted(categorias, frecuencias, frecuencias);
+
+        EChartsComponent chart = new EChartsComponent();
+        chart.setOptions(json);
+        return chart;
+    }
+
+    // 3. OJIVA (CURVA DE FRECUENCIA ACUMULADA PORCENTUAL)
+    public EChartsComponent ojivaPorcentual(List<tss.service.IntervaloFrecuencia> intervalos, String titulo) {
+        StringBuilder cats = new StringBuilder();
+        if (!intervalos.isEmpty()) {
+            cats.append("\"").append(String.format(Locale.US, "%.1f", intervalos.get(0).limiteInferior())).append("\"");
+        }
+        for (tss.service.IntervaloFrecuencia inv : intervalos) {
+            cats.append(",\"").append(String.format(Locale.US, "%.1f", inv.limiteSuperior())).append("\"");
+        }
+
+        long totalN = intervalos.isEmpty() ? 1 : intervalos.get(intervalos.size() - 1).frecuenciaAcumulada();
+        StringBuilder valsAcum = new StringBuilder("0.0");
+        for (tss.service.IntervaloFrecuencia inv : intervalos) {
+            double pctAcum = Math.round((inv.frecuenciaAcumulada() * 100.0 / totalN) * 100.0) / 100.0;
+            valsAcum.append(",").append(String.format(Locale.US, "%.2f", pctAcum));
+        }
+
+        String json = """
+            {
+              "tooltip": {
+                "trigger": "axis",
+                "formatter": "{b} meses: {c}%% acumulado"
+              },
+              "toolbox": {
+                "top": 5,
+                "right": 15,
+                "feature": {
+                  "saveAsImage": { "title": "Descargar PNG" }
+                }
+              },
+              "legend": {
+                "top": 5,
+                "left": "center",
+                "icon": "roundRect",
+                "data": ["Ojiva (%% Acumulado)"],
+                "textStyle": { "fontSize": 12, "color": "#475569" }
+              },
+              "grid": {
+                "top": 45,
+                "left": 50,
+                "right": 40,
+                "bottom": 45,
+                "containLabel": true
+              },
+              "xAxis": {
+                "type": "category",
+                "name": "Meses",
+                "nameLocation": "end",
+                "nameTextStyle": { "color": "#64748b", "fontSize": 11, "padding": [0, 0, 0, 8] },
+                "data": [%s],
+                "axisLabel": { "fontSize": 11, "color": "#475569", "margin": 10 }
+              },
+              "yAxis": {
+                "type": "value",
+                "name": "%% Acumulado",
+                "nameTextStyle": { "color": "#64748b", "fontSize": 11, "padding": [0, 0, 0, 8] },
+                "max": 100,
+                "axisLabel": { "formatter": "{value}%%", "fontSize": 11 },
+                "splitLine": { "lineStyle": { "type": "dashed", "color": "#e2e8f0" } }
+              },
+              "series": [
+                {
+                  "name": "Ojiva (%% Acumulado)",
+                  "type": "line",
+                  "smooth": true,
+                  "data": [%s],
+                  "areaStyle": { "color": "rgba(2, 132, 199, 0.12)" },
+                  "itemStyle": { "color": "#0284c7" },
+                  "lineStyle": { "width": 3 },
+                  "label": {
+                    "show": true,
+                    "position": "top",
+                    "formatter": "{c}%%",
+                    "fontSize": 10,
+                    "color": "#0369a1",
+                    "fontWeight": "bold"
+                  }
+                }
+              ]
+            }
+            """.formatted(cats.toString(), valsAcum.toString());
 
         EChartsComponent chart = new EChartsComponent();
         chart.setOptions(json);

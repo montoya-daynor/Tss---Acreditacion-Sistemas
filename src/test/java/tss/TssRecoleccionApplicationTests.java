@@ -171,4 +171,75 @@ class TssRecoleccionApplicationTests {
 		assertEquals(37L, maxVal, "El valor máximo real debe ser 37");
 	}
 
+	@Test
+	void imprimirAuditoriaFase2() {
+		List<RespuestaTitulado> datos = tituladoService.listarTodos();
+		System.out.println("=================================================================");
+		System.out.println("AUDITORÍA DE DATOS REALES (FASE 2) — SISTEMA SEGUIMIENTO TITULADOS");
+		System.out.println("=================================================================");
+		System.out.println("Total registros en base de datos: " + datos.size());
+
+		// 1. Variable Principal: Meses de Desempleo / Búsqueda
+		List<Double> mesesDesemp = datos.stream()
+				.map(r -> {
+					if (r.getMesesDesempleo() != null) return r.getMesesDesempleo().doubleValue();
+					if (r.getAniosDesempleoDecimal() != null) return r.getAniosDesempleoDecimal() * 12.0;
+					return null;
+				})
+				.filter(Objects::nonNull)
+				.toList();
+
+		tss.service.MetricaEstadistica metricaMeses = reporteService.calcularMetrica("Tiempo de Búsqueda Laboral (Meses)", mesesDesemp);
+		System.out.println("\n--- MÉTRICAS: " + metricaMeses.variable() + " ---");
+		System.out.println("Muestra (N): " + metricaMeses.muestra());
+		System.out.println("Media: " + metricaMeses.media());
+		System.out.println("Mediana: " + metricaMeses.mediana());
+		System.out.println("Moda: " + metricaMeses.moda());
+		System.out.println("Varianza: " + metricaMeses.varianza());
+		System.out.println("Desv. Estándar: " + metricaMeses.desviacionEstandar());
+		System.out.println("CV (%): " + metricaMeses.coeficienteVariacion() + "%");
+		System.out.println("Mínimo: " + metricaMeses.min() + " | Máximo: " + metricaMeses.max() + " | Rango: " + metricaMeses.rango());
+		System.out.println("Q1: " + metricaMeses.q1() + " | Q2 (Mediana): " + metricaMeses.q2() + " | Q3: " + metricaMeses.q3() + " | IQR: " + metricaMeses.iqr());
+		System.out.println("P90: " + metricaMeses.percentil90());
+		System.out.println("Forma: " + metricaMeses.asimetria());
+		System.out.println("Outliers detectados (" + metricaMeses.outliers().size() + "): " + metricaMeses.outliers());
+
+		// Tabla por Intervalos de Sturges (Meses de Búsqueda)
+		List<tss.service.IntervaloFrecuencia> tablaIntMeses = reporteService.generarTablaIntervalos(mesesDesemp, 0);
+		System.out.println("\n--- TABLA POR INTERVALOS (STURGES) - MESES DE BÚSQUEDA ---");
+		for (tss.service.IntervaloFrecuencia row : tablaIntMeses) {
+			System.out.printf("%-15s | MC: %-6.2f | fi: %-3d | hi: %-7.4f | Fi: %-3d | %%: %.2f%%%n",
+					row.intervalo(), row.marcaDeClase(), row.frecuenciaAbsoluta(), row.frecuenciaRelativa(), row.frecuenciaAcumulada(), row.porcentaje());
+		}
+
+		// 2. Variable Secundaria: Años de Vida Profesional
+		List<Double> aniosProf = datos.stream()
+				.map(RespuestaTitulado::getAniosVidaProfesionalDecimalCalculado)
+				.filter(Objects::nonNull)
+				.toList();
+
+		tss.service.MetricaEstadistica metricaProf = reporteService.calcularMetrica("Años de Vida Profesional", aniosProf);
+		System.out.println("\n--- MÉTRICAS: " + metricaProf.variable() + " ---");
+		System.out.println("Muestra (N): " + metricaProf.muestra());
+		System.out.println("Media: " + metricaProf.media());
+		System.out.println("Mediana: " + metricaProf.mediana());
+		System.out.println("Moda: " + metricaProf.moda());
+		System.out.println("Varianza: " + metricaProf.varianza());
+		System.out.println("Desv. Estándar: " + metricaProf.desviacionEstandar());
+		System.out.println("CV (%): " + metricaProf.coeficienteVariacion() + "%");
+		System.out.println("Mínimo: " + metricaProf.min() + " | Máximo: " + metricaProf.max() + " | Rango: " + metricaProf.rango());
+		System.out.println("Q1: " + metricaProf.q1() + " | Q2: " + metricaProf.q2() + " | Q3: " + metricaProf.q3() + " | IQR: " + metricaProf.iqr());
+		System.out.println("P90: " + metricaProf.percentil90());
+		System.out.println("Forma: " + metricaProf.asimetria());
+		System.out.println("Outliers (" + metricaProf.outliers().size() + "): " + metricaProf.outliers());
+
+		// Tabla por Intervalos (Años de Vida Profesional)
+		List<tss.service.IntervaloFrecuencia> tablaIntProf = reporteService.generarTablaIntervalos(aniosProf, 0);
+		System.out.println("\n--- TABLA POR INTERVALOS (STURGES) - AÑOS VIDA PROFESIONAL ---");
+		for (tss.service.IntervaloFrecuencia row : tablaIntProf) {
+			System.out.printf("%-15s | MC: %-6.2f | fi: %-3d | hi: %-7.4f | Fi: %-3d | %%: %.2f%%%n",
+					row.intervalo(), row.marcaDeClase(), row.frecuenciaAbsoluta(), row.frecuenciaRelativa(), row.frecuenciaAcumulada(), row.porcentaje());
+		}
+	}
+
 }
