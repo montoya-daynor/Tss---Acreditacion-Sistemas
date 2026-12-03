@@ -1,0 +1,12 @@
+.git
+.idea
+.mvn
+target
+.env
+node_modules
+documentacion
+entregables
+*.md
+*.cmd
+*.sh
+nixpacks.toml
