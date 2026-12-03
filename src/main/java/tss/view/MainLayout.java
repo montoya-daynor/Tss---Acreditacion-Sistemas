@@ -3,6 +3,8 @@ package tss.view;
 import com.vaadin.flow.component.applayout.AppLayout;
 import com.vaadin.flow.component.applayout.DrawerToggle;
 import com.vaadin.flow.component.html.*;
+import com.vaadin.flow.component.icon.Icon;
+import com.vaadin.flow.component.icon.VaadinIcon;
 import com.vaadin.flow.component.orderedlayout.FlexComponent;
 import com.vaadin.flow.component.orderedlayout.HorizontalLayout;
 import com.vaadin.flow.component.orderedlayout.Scroller;
@@ -103,30 +105,30 @@ public class MainLayout extends AppLayout implements RouterLayout {
         Span lblEncuestas = etiquetaSeccion("ENCUESTAS");
 
         SideNavItem encuestaTitulados = new SideNavItem(
-            "📋  Titulados", EncuestaTituladoView.class);
+            "Titulados", EncuestaTituladoView.class, crearIcono(VaadinIcon.CLIPBOARD_TEXT));
         estilizarItem(encuestaTitulados);
 
         SideNavItem encuestaEmpleadores = new SideNavItem(
-            "🏢  Empleadores", EncuestaEmpleadorView.class);
+            "Empleadores", EncuestaEmpleadorView.class, crearIcono(VaadinIcon.BUILDING));
         estilizarItem(encuestaEmpleadores);
 
         // SECCIÓN ANÁLISIS
         Span lblAnalisis = etiquetaSeccion("ANÁLISIS");
 
         SideNavItem dashboard = new SideNavItem(
-            "📊  Dashboard", DashboardView.class);
+            "Dashboard", DashboardView.class, crearIcono(VaadinIcon.BAR_CHART));
         estilizarItem(dashboard);
 
         SideNavItem perfilEmpleabilidad = new SideNavItem(
-            "💼  Perfil y Empleabilidad", PerfilEmpleabilidadView.class);
+            "Perfil y Empleabilidad", PerfilEmpleabilidadView.class, crearIcono(VaadinIcon.BRIEFCASE));
         estilizarItem(perfilEmpleabilidad);
 
         SideNavItem demandaPosgrado = new SideNavItem(
-            "🎓  Demanda de Posgrado", DemandaPosgradoView.class);
+            "Demanda de Posgrado", DemandaPosgradoView.class, crearIcono(VaadinIcon.ACADEMY_CAP));
         estilizarItem(demandaPosgrado);
 
         SideNavItem financiamientoBecas = new SideNavItem(
-            "💰  Financiamiento y Becas", FinanciamientoBecasView.class);
+            "Financiamiento y Becas", FinanciamientoBecasView.class, crearIcono(VaadinIcon.WALLET));
         estilizarItem(financiamientoBecas);
 
         nav.addItem(encuestaTitulados, encuestaEmpleadores, dashboard, perfilEmpleabilidad, demandaPosgrado, financiamientoBecas);
@@ -177,6 +179,13 @@ public class MainLayout extends AppLayout implements RouterLayout {
             .set("color", "rgba(255,255,255,0.45)")
             .set("padding", "1rem 1rem 0.25rem 1rem");
         return lbl;
+    }
+
+    // CREA UN ÍCONO VECTORIAL UNIFORME PARA EL MENÚ LATERAL
+    private Icon crearIcono(VaadinIcon vaadinIcon) {
+        Icon icono = vaadinIcon.create();
+        icono.setSize("16px");
+        return icono;
     }
 
     // APLICA ESTILO BASE A CADA ITEM DE NAVEGACIÓN
