@@ -1,5 +1,6 @@
 package tss.view;
 
+import com.vaadin.flow.component.AttachEvent;
 import com.vaadin.flow.component.applayout.AppLayout;
 import com.vaadin.flow.component.applayout.DrawerToggle;
 import com.vaadin.flow.component.button.Button;
@@ -13,6 +14,8 @@ import com.vaadin.flow.component.orderedlayout.Scroller;
 import com.vaadin.flow.component.orderedlayout.VerticalLayout;
 import com.vaadin.flow.component.sidenav.SideNav;
 import com.vaadin.flow.component.sidenav.SideNavItem;
+import com.vaadin.flow.router.AfterNavigationEvent;
+import com.vaadin.flow.router.AfterNavigationObserver;
 import com.vaadin.flow.router.RouterLayout;
 import com.vaadin.flow.router.RouterLink;
 import com.vaadin.flow.server.auth.AnonymousAllowed;
@@ -20,7 +23,7 @@ import tss.security.SecurityService;
 
 // LAYOUT PRINCIPAL CON SIDEBAR DE NAVEGACIÓN INSTITUCIONAL
 @AnonymousAllowed
-public class MainLayout extends AppLayout implements RouterLayout {
+public class MainLayout extends AppLayout implements RouterLayout, AfterNavigationObserver {
 
     private final SecurityService securityService;
 
@@ -29,6 +32,19 @@ public class MainLayout extends AppLayout implements RouterLayout {
         setPrimarySection(Section.DRAWER);
         addToDrawer(buildSidebar());
         addToNavbar(buildNavbar());
+    }
+
+    @Override
+    protected void onAttach(AttachEvent attachEvent) {
+        super.onAttach(attachEvent);
+        AnimacionUI.instalarEstilosGlobales(this);
+    }
+
+    @Override
+    public void afterNavigation(AfterNavigationEvent event) {
+        if (getContent() != null) {
+            AnimacionUI.animarEntrada(getContent());
+        }
     }
 
     // BARRA SUPERIOR CON TOGGLE Y NOMBRE DE LA APP

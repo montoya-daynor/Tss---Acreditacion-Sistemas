@@ -3,6 +3,7 @@ package tss.view;
 import com.vaadin.flow.component.UI;
 import com.vaadin.flow.component.button.Button;
 import com.vaadin.flow.component.button.ButtonVariant;
+import com.vaadin.flow.component.checkbox.CheckboxGroup;
 import com.vaadin.flow.component.combobox.ComboBox;
 import com.vaadin.flow.component.formlayout.FormLayout;
 import com.vaadin.flow.component.html.*;
@@ -24,6 +25,7 @@ import com.vaadin.flow.router.PageTitle;
 import com.vaadin.flow.router.Route;
 import com.vaadin.flow.server.auth.AnonymousAllowed;
 import tss.entity.RespuestaEmpleador;
+import tss.entity.RespuestaEmpleadorCargo;
 import tss.security.SecurityService;
 import tss.service.*;
 import tss.view.componente.dashboard.DialogoPrevisualizacionImportacion;
@@ -31,10 +33,9 @@ import tss.view.componente.dashboard.TablaEmpleadores;
 
 import java.io.ByteArrayInputStream;
 import java.time.LocalDateTime;
-import java.util.List;
-import java.util.UUID;
+import java.util.*;
 
-// VISTA ENCUESTA EMPLEADORES — FORMULARIO FORMAL (PM-01, PM-02, PM-04, PM-09) Y CARGA CSV CON PREVISUALIZACIÓN (PM-12, PM-14)
+// VISTA ENCUESTA EMPLEADORES — CUESTIONARIO COMPLETO DEL ANEXO (PREGUNTAS 1-12 + 10 CRITERIOS LIKERT) Y CARGA CSV
 @Route(value = "empleadores", layout = MainLayout.class)
 @PageTitle("Encuesta Empleadores - Ingeniería en Sistemas UMSS")
 @AnonymousAllowed
@@ -64,6 +65,7 @@ public class EncuestaEmpleadorView extends VerticalLayout {
             boolean verTabla = e.getSelectedTab() == tabRespuestas;
             panelRespuestas.setVisible(verTabla);
             panelFormulario.setVisible(!verTabla);
+            AnimacionUI.animarEntrada(verTabla ? panelRespuestas : panelFormulario);
         });
 
         add(
@@ -152,7 +154,7 @@ public class EncuestaEmpleadorView extends VerticalLayout {
         VerticalLayout cont = new VerticalLayout();
         cont.setPadding(false);
         cont.setSpacing(true);
-        cont.setMaxWidth("920px");
+        cont.setMaxWidth("960px");
         cont.setWidthFull();
 
         Div aviso = new Div(new Span("PM-02: En el campo de referente indique solo el cargo o área (ej. «Recursos Humanos»). NO ingrese nombre, correo ni teléfono personal."));
@@ -164,11 +166,12 @@ public class EncuestaEmpleadorView extends VerticalLayout {
                 .set("color", "#0c4a6e")
                 .set("width", "100%");
 
+        // ─── 1. Identificación y perfil de la organización (Preguntas 1-4 + PM-01/02/04) ───
         TextField codigoEmpresa = new TextField("Código de empresa (ej. EMP-054)");
         codigoEmpresa.setHelperText("Mismo código usado en la planilla e informe.");
-        TextField nombreOrg = new TextField("Nombre / Razón social *");
+        TextField nombreOrg = new TextField("1) Nombre de la Empresa o Institución *");
         nombreOrg.setRequiredIndicatorVisible(true);
-        TextField nit = new TextField("NIT (opcional)");
+        TextField nit = new TextField("NIT (dato verificable)");
         TextField ubicacion = new TextField("Ubicación / Ciudad");
         TextField dominioWeb = new TextField("Página web / Dominio oficial");
         TextField areaReferente = new TextField("Área o cargo referente (sin datos personales)");
@@ -179,34 +182,127 @@ public class EncuestaEmpleadorView extends VerticalLayout {
         TextField numeroAnexo = new TextField("Número de anexo de respaldo");
         numeroAnexo.setPlaceholder("Ej. Anexo 2");
 
-        ComboBox<String> tipoOrg = new ComboBox<>("Tipo de organización");
+        ComboBox<String> tipoOrg = new ComboBox<>("2) Tipo de organización *");
         tipoOrg.setItems("Público", "Privado", "Mixto", "ONG");
-        ComboBox<String> tamanoOrg = new ComboBox<>("Tamaño");
-        tamanoOrg.setItems("Micro", "Pequeña", "Mediana", "Grande");
-        TextField rubro = new TextField("Rubro principal");
+        tipoOrg.setRequiredIndicatorVisible(true);
 
-        RadioButtonGroup<String> lkConfianza = new RadioButtonGroup<>("Confianza en la UMSS como formadora (1 a 4)");
-        lkConfianza.setItems(EncuestaCatalogos.ESCALA_LIKERT_4_TEXTOS);
-        RadioButtonGroup<String> lkCompetencias = new RadioButtonGroup<>("Competencias laborales de titulados (1 a 4)");
-        lkCompetencias.setItems(EncuestaCatalogos.ESCALA_LIKERT_4_TEXTOS);
-        RadioButtonGroup<String> lkValores = new RadioButtonGroup<>("Valores y ética profesional (1 a 4)");
-        lkValores.setItems(EncuestaCatalogos.ESCALA_LIKERT_4_TEXTOS);
+        ComboBox<String> tamanoOrg = new ComboBox<>("3) Tamaño de la organización *");
+        tamanoOrg.setItems("Grande", "Mediana", "Pequeña", "Micro");
+        tamanoOrg.setHelperText("Grande: ≥100 | Mediana: 31-99 | Pequeña: 11-30 | Micro: ≤10");
+        tamanoOrg.setRequiredIndicatorVisible(true);
 
-        TextArea areasEmergentes = new TextArea("Áreas emergentes requeridas (sin datos personales)");
-        areasEmergentes.setWidthFull();
+        ComboBox<String> rubro = new ComboBox<>("4) Rubro o sector principal *");
+        rubro.setItems(EncuestaCatalogos.RUBROS_EMPLEADOR);
+        rubro.setRequiredIndicatorVisible(true);
 
-        FormLayout form = new FormLayout(codigoEmpresa, nombreOrg, nit, ubicacion, dominioWeb,
+        FormLayout formOrg = new FormLayout(codigoEmpresa, nombreOrg, nit, ubicacion, dominioWeb,
                 areaReferente, estadoEncuesta, numeroAnexo, tipoOrg, tamanoOrg, rubro);
 
+        // ─── 2. Empleabilidad y requerimientos técnicos (Preguntas 5-12) ───
+        RadioButtonGroup<String> contrato5Anios = new RadioButtonGroup<>();
+        contrato5Anios.setLabel("5) ¿La organización ha contratado Ingenieros de Sistemas en los últimos 5 años? *");
+        contrato5Anios.setItems("SI", "NO");
+        contrato5Anios.setRequiredIndicatorVisible(true);
+
+        ComboBox<String> previsionContratacion = new ComboBox<>("6) Posibilidad de incorporar Ingenieros de Sistemas en los próximos años *");
+        previsionContratacion.setItems(EncuestaCatalogos.PREVISIONES_CONTRATACION);
+        previsionContratacion.setRequiredIndicatorVisible(true);
+
+        ComboBox<String> nivelFormacionExigido = new ComboBox<>("7) Nivel de formación académica o actualización que demanda *");
+        nivelFormacionExigido.setItems(EncuestaCatalogos.NIVELES_FORMACION_EMPLEADOR);
+        nivelFormacionExigido.setRequiredIndicatorVisible(true);
+
+        ComboBox<String> medioConvocatoria = new ComboBox<>("8) ¿A través de qué medio convoca a profesionales?");
+        medioConvocatoria.setItems(EncuestaCatalogos.MEDIOS_CONVOCATORIA_EMPLEADOR);
+
+        FormLayout formEmpleabilidad = new FormLayout(previsionContratacion, nivelFormacionExigido, medioConvocatoria);
+
+        CheckboxGroup<String> cargosGroup = new CheckboxGroup<>();
+        cargosGroup.setLabel("9) ¿Qué tipo de cargos desempeñan los titulados en su organización? (Selección múltiple) *");
+        cargosGroup.setItems(EncuestaCatalogos.CARGOS_EMPLEADOR);
+        TextField otroCargo = new TextField("Otro cargo (opcional)");
+
+        TextArea areasEmergentes = new TextArea("10) Nuevas áreas de conocimiento, tecnologías o tendencias emergentes importantes *");
+        areasEmergentes.setWidthFull();
+        areasEmergentes.setRequiredIndicatorVisible(true);
+
+        TextArea herramientasRequeridas = new TextArea("11) Nuevas herramientas tecnológicas (software, plataformas o entornos) que debería manejar *");
+        herramientasRequeridas.setWidthFull();
+        herramientasRequeridas.setRequiredIndicatorVisible(true);
+
+        TextArea habilidadesRequeridas = new TextArea("12) Habilidades, competencias y destrezas fundamentales para su organización *");
+        habilidadesRequeridas.setWidthFull();
+        habilidadesRequeridas.setRequiredIndicatorVisible(true);
+
+        // ─── 3. Formación y Perfil Profesional (10 criterios Likert sin preselección) ───
+        List<String> escalaEmpleador = List.of(
+                "Totalmente desacuerdo",
+                "Parcialmente de acuerdo",
+                "Totalmente de acuerdo",
+                "No sabe"
+        );
+
+        RadioButtonGroup<String> lkConfianza = crearLikertEmpleador(
+                "La Carrera de Ingeniería de Sistemas de la UMSS brinda confianza a nuestra organización como formadora de profesionales del área tecnológica.", escalaEmpleador);
+        RadioButtonGroup<String> lkTitulo = crearLikertEmpleador(
+                "Considero que el título profesional otorgado por la Carrera es consistente con el nivel de formación y las competencias demostradas por sus titulados.", escalaEmpleador);
+        RadioButtonGroup<String> lkAutoridades = crearLikertEmpleador(
+                "Las autoridades de la Carrera consultan regularmente nuestra opinión como empleadores respecto al perfil profesional y competencias requeridas.", escalaEmpleador);
+        RadioButtonGroup<String> lkConocePerfil = crearLikertEmpleador(
+                "Conozco el perfil profesional y las competencias de egreso declaradas por la Carrera de Ingeniería de Sistemas.", escalaEmpleador);
+        RadioButtonGroup<String> lkCoherente = crearLikertEmpleador(
+                "El perfil profesional declarado por la Carrera es coherente con el desempeño laboral demostrado por sus titulados.", escalaEmpleador);
+        RadioButtonGroup<String> lkDestacado = crearLikertEmpleador(
+                "La formación proporcionada por la Carrera permite a sus titulados alcanzar un desempeño destacado tanto en el ámbito profesional como integral.", escalaEmpleador);
+        RadioButtonGroup<String> lkIncorpora = crearLikertEmpleador(
+                "La Carrera considera nuestra opinión como empleadores e incorpora las necesidades del sector laboral en prácticas, pasantías y modalidades de titulación.", escalaEmpleador);
+        RadioButtonGroup<String> lkCompetencias = crearLikertEmpleador(
+                "El desempeño profesional de los titulados evidencia competencias laborales (comunicación efectiva, análisis, pensamiento crítico, trabajo en equipo, manejo de TI).", escalaEmpleador);
+        RadioButtonGroup<String> lkValores = crearLikertEmpleador(
+                "Los profesionales titulados demuestran valores y actitudes relacionados con la ética profesional, responsabilidad social, inclusión y respeto.", escalaEmpleador);
+        RadioButtonGroup<String> lkRetro = crearLikertEmpleador(
+                "He participado en procesos de recopilación de información, evaluación o retroalimentación relacionados con el desempeño laboral de los titulados.", escalaEmpleador);
+
         Button btnGuardar = new Button("Guardar registro de empresa", new Icon(VaadinIcon.CHECK_CIRCLE));
-        btnGuardar.addThemeVariants(ButtonVariant.LUMO_PRIMARY);
+        btnGuardar.addThemeVariants(ButtonVariant.LUMO_PRIMARY, ButtonVariant.LUMO_LARGE);
         btnGuardar.addClickListener(e -> {
+            boolean valido = true;
             if (nombreOrg.getValue() == null || nombreOrg.getValue().isBlank()) {
                 nombreOrg.setErrorMessage("El nombre de la organización es obligatorio.");
                 nombreOrg.setInvalid(true);
+                valido = false;
+            } else {
+                nombreOrg.setInvalid(false);
+            }
+            if (tipoOrg.getValue() == null) {
+                tipoOrg.setInvalid(true);
+                valido = false;
+            } else {
+                tipoOrg.setInvalid(false);
+            }
+            if (tamanoOrg.getValue() == null) {
+                tamanoOrg.setInvalid(true);
+                valido = false;
+            } else {
+                tamanoOrg.setInvalid(false);
+            }
+            if (rubro.getValue() == null) {
+                rubro.setInvalid(true);
+                valido = false;
+            } else {
+                rubro.setInvalid(false);
+            }
+            if (contrato5Anios.getValue() == null) {
+                contrato5Anios.setInvalid(true);
+                valido = false;
+            } else {
+                contrato5Anios.setInvalid(false);
+            }
+            if (!valido) {
+                Notification err = Notification.show("Complete los campos obligatorios marcados con *.", 4000, Notification.Position.TOP_CENTER);
+                err.addThemeVariants(NotificationVariant.LUMO_ERROR);
                 return;
             }
-            nombreOrg.setInvalid(false);
 
             RespuestaEmpleador r = new RespuestaEmpleador();
             String cod = codigoEmpresa.getValue() != null && !codigoEmpresa.getValue().isBlank()
@@ -217,17 +313,58 @@ public class EncuestaEmpleadorView extends VerticalLayout {
             r.setNit(blankToNull(nit.getValue()));
             r.setUbicacion(blankToNull(ubicacion.getValue()));
             r.setDominioWeb(blankToNull(dominioWeb.getValue()));
-            // PM-02: Sanitizar referente para impedir publicación de datos personales
             r.setAreaReferente(privacidadService.sanitizarAreaReferente(areaReferente.getValue()));
             r.setEstadoEncuesta(estadoEncuesta.getValue() != null ? estadoEncuesta.getValue() : "Respondida");
             r.setNumeroAnexo(blankToNull(numeroAnexo.getValue()));
             r.setTipoOrganizacion(tipoOrg.getValue());
             r.setTamanoOrganizacion(tamanoOrg.getValue());
-            r.setRubro(blankToNull(rubro.getValue()));
+            r.setRubro(rubro.getValue());
+
+            r.setContratoIngenieros5Anios(contrato5Anios.getValue());
+            r.setPrevisionContratacion(previsionContratacion.getValue());
+            r.setNivelFormacionExigido(nivelFormacionExigido.getValue());
+            r.setMedioConvocatoria(medioConvocatoria.getValue());
+
+            Set<String> selCargos = cargosGroup.getSelectedItems();
+            String joined = String.join(";", selCargos).toLowerCase();
+            r.setCargoApoyo(joined.contains("apoyo") ? "SI" : "NO");
+            r.setCargoTecnico(joined.contains("técnico") ? "SI" : "NO");
+            r.setCargoAnalista(joined.contains("analista") ? "SI" : "NO");
+            r.setCargoEspecialista(joined.contains("especialista") ? "SI" : "NO");
+            r.setCargoSupervisor(joined.contains("supervisor") ? "SI" : "NO");
+            r.setCargoJefatura(joined.contains("jefatura") ? "SI" : "NO");
+            r.setCargoConsultor(joined.contains("consultor") ? "SI" : "NO");
+            r.setCargoDocente(joined.contains("docente") ? "SI" : "NO");
+
+            List<RespuestaEmpleadorCargo> cargosRel = new ArrayList<>();
+            for (String c : selCargos) {
+                RespuestaEmpleadorCargo rc = new RespuestaEmpleadorCargo();
+                rc.setCargo(c);
+                rc.setRespuestaEmpleador(r);
+                cargosRel.add(rc);
+            }
+            if (otroCargo.getValue() != null && !otroCargo.getValue().isBlank()) {
+                RespuestaEmpleadorCargo rc = new RespuestaEmpleadorCargo();
+                rc.setCargo(otroCargo.getValue().trim());
+                rc.setRespuestaEmpleador(r);
+                cargosRel.add(rc);
+            }
+            r.setCargos(cargosRel);
+
             r.setAreasEmergentes(privacidadService.sanitizarTexto(blankToNull(areasEmergentes.getValue())));
-            r.setLkConfianzaFormadora(EncuestaCatalogos.likertEtiquetaDesdeEntrada(lkConfianza.getValue()));
-            r.setLkCompetenciasLaborales(EncuestaCatalogos.likertEtiquetaDesdeEntrada(lkCompetencias.getValue()));
-            r.setLkValoresEtica(EncuestaCatalogos.likertEtiquetaDesdeEntrada(lkValores.getValue()));
+            r.setHerramientasRequeridas(privacidadService.sanitizarTexto(blankToNull(herramientasRequeridas.getValue())));
+            r.setHabilidadesRequeridas(privacidadService.sanitizarTexto(blankToNull(habilidadesRequeridas.getValue())));
+
+            r.setLkConfianzaFormadora(lkConfianza.getValue());
+            r.setLkTituloConsistente(lkTitulo.getValue());
+            r.setLkAutoridadesConsultan(lkAutoridades.getValue());
+            r.setLkConocePerfilEgreso(lkConocePerfil.getValue());
+            r.setLkPerfilCoherenteDesempeno(lkCoherente.getValue());
+            r.setLkFormacionDesempenoDestacado(lkDestacado.getValue());
+            r.setLkCarreraIncorporaOpinion(lkIncorpora.getValue());
+            r.setLkCompetenciasLaborales(lkCompetencias.getValue());
+            r.setLkValoresEtica(lkValores.getValue());
+            r.setLkParticipoRetroalimentacion(lkRetro.getValue());
             r.setFechaRespuesta(LocalDateTime.now());
 
             try {
@@ -243,8 +380,44 @@ public class EncuestaEmpleadorView extends VerticalLayout {
             }
         });
 
-        cont.add(aviso, form, lkConfianza, lkCompetencias, lkValores, areasEmergentes, btnGuardar);
+        cont.add(
+                aviso,
+                tarjeta("1. Identificación y datos de la organización", formOrg),
+                tarjeta("2. Empleabilidad y requerimientos técnicos",
+                        contrato5Anios, formEmpleabilidad, cargosGroup, otroCargo,
+                        areasEmergentes, herramientasRequeridas, habilidadesRequeridas),
+                tarjeta("3. Formación y perfil profesional (Valoración Likert)",
+                        lkConfianza, lkTitulo, lkAutoridades, lkConocePerfil, lkCoherente,
+                        lkDestacado, lkIncorpora, lkCompetencias, lkValores, lkRetro),
+                btnGuardar
+        );
         return cont;
+    }
+
+    private RadioButtonGroup<String> crearLikertEmpleador(String label, List<String> opciones) {
+        RadioButtonGroup<String> r = new RadioButtonGroup<>(label);
+        r.setItems(opciones);
+        r.setWidthFull();
+        return r;
+    }
+
+    private Div tarjeta(String titulo, com.vaadin.flow.component.Component... componentes) {
+        Div card = new Div();
+        card.getStyle()
+                .set("background", "#ffffff")
+                .set("border", "1px solid #e2e8f0")
+                .set("border-top", "3px solid #003366")
+                .set("border-radius", "8px")
+                .set("padding", "1.25rem")
+                .set("width", "100%")
+                .set("display", "flex")
+                .set("flex-direction", "column")
+                .set("gap", "0.75rem");
+        H3 h = new H3(titulo);
+        h.getStyle().set("margin", "0").set("color", "#003366").set("font-size", "1.05rem");
+        card.add(h);
+        card.add(componentes);
+        return card;
     }
 
     private String blankToNull(String v) {

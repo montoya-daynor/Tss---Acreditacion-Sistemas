@@ -22,8 +22,16 @@ public class SeccionLaboral extends VerticalLayout {
     // Bloque A: Empleado en organización
     private final VerticalLayout panelEmpleado = new VerticalLayout();
     private final TextField empresa = new TextField("Nombre de la empresa u organización");
+    private final ComboBox<String> rubro = new ComboBox<>("Rubro de la organización");
+    private final TextField rubroOtro = new TextField("Otro rubro (especifique)");
     private final ComboBox<String> ocupacion = new ComboBox<>("Ocupación / Cargo");
     private final ComboBox<String> sector = new ComboBox<>("Sector laboral");
+    private final ComboBox<String> departamento = new ComboBox<>("Departamento donde trabaja");
+    private final TextField areaOrganizacion = new TextField("Área dentro de la organización (ej. Desarrollo, Redes)");
+    private final RadioButtonGroup<String> pertinenciaLabores = new RadioButtonGroup<>();
+    private final ComboBox<String> antiguedadTrabajoActual = new ComboBox<>("Antigüedad en su actual trabajo");
+    private final ComboBox<String> medioObtencionTrabajo = new ComboBox<>("Medio por el que obtuvo su trabajo actual");
+    private final ComboBox<String> rangoRemuneracion = new ComboBox<>("Remuneración promedio mensual");
     private final RadioButtonGroup<String> primerEmpleo = new RadioButtonGroup<>();
     private final ComboBox<String> tiempoPrimerEmpleo = new ComboBox<>("Tiempo para conseguir primer empleo");
     private final ComboBox<String> cantidadEmpleos = new ComboBox<>("Cantidad de empleos desde titulación");
@@ -68,15 +76,30 @@ public class SeccionLaboral extends VerticalLayout {
         situacionLaboral.setErrorMessage("Seleccione su situación laboral actual.");
 
         // Bloque A: Empleado
+        rubro.setItems(EncuestaCatalogos.RUBROS_TITULADO);
+        rubroOtro.setVisible(false);
+        rubro.addValueChangeListener(e -> {
+            boolean otro = "Otro".equals(e.getValue());
+            rubroOtro.setVisible(otro);
+            if (!otro) rubroOtro.clear();
+        });
         ocupacion.setItems(EncuestaCatalogos.OCUPACIONES);
         sector.setItems(EncuestaCatalogos.SECTORES);
+        departamento.setItems(EncuestaCatalogos.DEPARTAMENTOS_BOLIVIA);
+        pertinenciaLabores.setLabel("¿Sus labores actuales son pertinentes a su formación en Ingeniería en Sistemas? (1 a 4)");
+        pertinenciaLabores.setItems(EncuestaCatalogos.ESCALA_LIKERT_4_TEXTOS);
+        antiguedadTrabajoActual.setItems(EncuestaCatalogos.ANTIGUEDADES_TRABAJO);
+        medioObtencionTrabajo.setItems(EncuestaCatalogos.MEDIOS_OBTENCION_TRABAJO);
+        rangoRemuneracion.setItems(EncuestaCatalogos.RANGOS_REMUNERACION);
         primerEmpleo.setLabel("¿El trabajo actual es su primer empleo?");
         primerEmpleo.setItems("SI", "NO");
         tiempoPrimerEmpleo.setItems(EncuestaCatalogos.TIEMPOS_PRIMER_EMPLEO);
         cantidadEmpleos.setItems(EncuestaCatalogos.CANTIDADES_EMPLEOS);
-        FormLayout formEmp = new FormLayout(empresa, ocupacion, sector, primerEmpleo, tiempoPrimerEmpleo, cantidadEmpleos);
+        FormLayout formEmp = new FormLayout(empresa, rubro, rubroOtro, ocupacion, sector, departamento,
+                areaOrganizacion, antiguedadTrabajoActual, medioObtencionTrabajo, rangoRemuneracion,
+                primerEmpleo, tiempoPrimerEmpleo, cantidadEmpleos);
         panelEmpleado.setPadding(false);
-        panelEmpleado.add(new H4("Datos de empleo en organización"), formEmp);
+        panelEmpleado.add(new H4("Datos de empleo en organización"), formEmp, pertinenciaLabores);
         panelEmpleado.setVisible(false);
 
         // Bloque B: Emprendimiento
@@ -115,19 +138,31 @@ public class SeccionLaboral extends VerticalLayout {
         boolean esNoTrabaja = EncuestaCatalogos.esSituacionNoTrabaja(situacion);
 
         panelEmpleado.setVisible(esEmpleado);
-        if (!esEmpleado) limpiarEmpleado();
+        if (esEmpleado) tss.view.AnimacionUI.animarEntrada(panelEmpleado);
+        else limpiarEmpleado();
 
         panelEmprendimiento.setVisible(esEmprendedor);
-        if (!esEmprendedor) limpiarEmprendimiento();
+        if (esEmprendedor) tss.view.AnimacionUI.animarEntrada(panelEmprendimiento);
+        else limpiarEmprendimiento();
 
         panelNoTrabaja.setVisible(esNoTrabaja);
-        if (!esNoTrabaja) limpiarNoTrabaja();
+        if (esNoTrabaja) tss.view.AnimacionUI.animarEntrada(panelNoTrabaja);
+        else limpiarNoTrabaja();
     }
 
     private void limpiarEmpleado() {
         empresa.clear();
+        rubro.clear();
+        rubroOtro.clear();
+        rubroOtro.setVisible(false);
         ocupacion.clear();
         sector.clear();
+        departamento.clear();
+        areaOrganizacion.clear();
+        pertinenciaLabores.clear();
+        antiguedadTrabajoActual.clear();
+        medioObtencionTrabajo.clear();
+        rangoRemuneracion.clear();
         primerEmpleo.clear();
         tiempoPrimerEmpleo.clear();
         cantidadEmpleos.clear();
@@ -202,8 +237,19 @@ public class SeccionLaboral extends VerticalLayout {
 
     // Empleado (solo si corresponde)
     public String getEmpresa() { return EncuestaCatalogos.esSituacionEmpleado(situacionLaboral.getValue()) ? empresa.getValue() : null; }
+    public String getRubro() { return EncuestaCatalogos.esSituacionEmpleado(situacionLaboral.getValue()) ? rubro.getValue() : null; }
+    public String getRubroOtro() { return EncuestaCatalogos.esSituacionEmpleado(situacionLaboral.getValue()) ? rubroOtro.getValue() : null; }
     public String getOcupacion() { return EncuestaCatalogos.esSituacionEmpleado(situacionLaboral.getValue()) ? ocupacion.getValue() : null; }
     public String getSector() { return EncuestaCatalogos.esSituacionEmpleado(situacionLaboral.getValue()) ? sector.getValue() : null; }
+    public String getDepartamento() { return EncuestaCatalogos.esSituacionEmpleado(situacionLaboral.getValue()) ? departamento.getValue() : null; }
+    public String getAreaOrganizacion() { return EncuestaCatalogos.esSituacionEmpleado(situacionLaboral.getValue()) ? areaOrganizacion.getValue() : null; }
+    public String getPertinenciaLabores() {
+        return EncuestaCatalogos.esSituacionEmpleado(situacionLaboral.getValue())
+                ? EncuestaCatalogos.likertEtiquetaDesdeEntrada(pertinenciaLabores.getValue()) : null;
+    }
+    public String getAntiguedadTrabajoActual() { return EncuestaCatalogos.esSituacionEmpleado(situacionLaboral.getValue()) ? antiguedadTrabajoActual.getValue() : null; }
+    public String getMedioObtencionTrabajo() { return EncuestaCatalogos.esSituacionEmpleado(situacionLaboral.getValue()) ? medioObtencionTrabajo.getValue() : null; }
+    public String getRangoRemuneracion() { return EncuestaCatalogos.esSituacionEmpleado(situacionLaboral.getValue()) ? rangoRemuneracion.getValue() : null; }
     public String getPrimerEmpleoTexto() { return EncuestaCatalogos.esSituacionEmpleado(situacionLaboral.getValue()) ? primerEmpleo.getValue() : null; }
     public String getTiempoPrimerEmpleo() { return EncuestaCatalogos.esSituacionEmpleado(situacionLaboral.getValue()) ? tiempoPrimerEmpleo.getValue() : null; }
     public String getCantidadEmpleos() { return EncuestaCatalogos.esSituacionEmpleado(situacionLaboral.getValue()) ? cantidadEmpleos.getValue() : null; }

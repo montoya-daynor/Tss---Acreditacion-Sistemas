@@ -208,11 +208,119 @@ public final class EncuestaCatalogos {
 
     // ─── PM-05 & PM-11: Emprendimiento y motivo de no trabajo ────────────────
     public static final List<String> ORIGENES_EMPRENDIMIENTO = List.of(
-            "Startup",
-            "Spin-off universitario",
-            "Idea propia",
+            "Idea propia.",
+            "Idea conjunta con compañeros.",
+            "StartUp",
+            "Spin Off (derivado de un proyecto de la Universidad)",
             "Empresa familiar",
+            "Otro."
+    );
+
+    public static final List<String> RUBROS_TITULADO = List.of(
+            "Desarrollo de Software",
+            "Servicios de TI / Consultoría",
+            "Telecomunicaciones y Redes",
+            "Banca y Servicios Financieros",
+            "Educación e Investigación",
+            "Instituciones Públicas / Gobierno",
+            "Comercio / E-commerce",
+            "Industria y Manufactura",
+            "Salud",
             "Otro"
+    );
+
+    public static final List<String> DEPARTAMENTOS_BOLIVIA = List.of(
+            "COCHABAMBA",
+            "LA PAZ",
+            "SANTA CRUZ",
+            "ORURO",
+            "POTOSÍ",
+            "CHUQUISACA",
+            "TARIJA",
+            "BENI",
+            "PANDO",
+            "EXTERIOR"
+    );
+
+    public static final List<String> ANTIGUEDADES_TRABAJO = List.of(
+            "Menos de 6 meses",
+            "Entre 6 meses y 1 año",
+            "Entre 1 a 2 años",
+            "Entre 2 a 5 años",
+            "Más de 5 años"
+    );
+
+    public static final List<String> MEDIOS_OBTENCION_TRABAJO = List.of(
+            "POSTULACIÓN COMPETITIVA (CONVOCATORIAS PÚBLICAS Y PRIVADAS)",
+            "RECOMENDACIÓN / RED DE CONTACTOS",
+            "PASANTÍA O PRÁCTICA PROFESIONAL",
+            "BOLSA DE TRABAJO / REDES SOCIALES",
+            "INICIATIVA PROPIA",
+            "OTRO"
+    );
+
+    public static final List<String> RANGOS_REMUNERACION = List.of(
+            "Menos de Bs. 3.000",
+            "Entre Bs. 3.001 - Bs. 5.000",
+            "Entre Bs. 5.001 - Bs. 7.000",
+            "Entre Bs. 7.001 - Bs. 10.000",
+            "Más de Bs. 10.000",
+            "Prefiero no responder"
+    );
+
+    // ─── Catálogos oficiales Encuesta Empleadores (Anexo) ───────────────────
+    public static final List<String> RUBROS_EMPLEADOR = List.of(
+            "Desarrollo de software",
+            "Servicios de tecnologías de información (TI)",
+            "Telecomunicaciones y redes",
+            "Soporte técnico y mantenimiento de sistemas",
+            "Consultoría en sistemas / transformación digital",
+            "Banca y servicios financieros",
+            "Instituciones públicas / gobierno",
+            "Educación e investigación",
+            "Industria y manufactura",
+            "Comercio y comercio electrónico",
+            "Salud",
+            "Seguridad informática / ciberseguridad",
+            "Análisis de datos / inteligencia de negocios",
+            "Startups o emprendimientos tecnológicos",
+            "Otros"
+    );
+
+    public static final List<String> PREVISIONES_CONTRATACION = List.of(
+            "Sí, alta probabilidad",
+            "Sí, según crecimiento o proyectos",
+            "No prevista",
+            "No requiere profesionales del área de Sistemas"
+    );
+
+    public static final List<String> NIVELES_FORMACION_EMPLEADOR = List.of(
+            "Licenciatura",
+            "Diplomado",
+            "Especialidad",
+            "Maestría",
+            "Doctorado",
+            "Post-doctorado"
+    );
+
+    public static final List<String> MEDIOS_CONVOCATORIA_EMPLEADOR = List.of(
+            "Medios escritos y audiovisuales",
+            "Internet y Redes sociales",
+            "Postulación competitiva (convocatorias públicas y privadas)",
+            "Oferta profesional personal",
+            "Recomendación de terceros",
+            "Otros"
+    );
+
+    public static final List<String> CARGOS_EMPLEADOR = List.of(
+            "De apoyo / asistencia tecnológica",
+            "Técnico (desarrollo de software, administración de sistemas, redes, bases de datos, soporte TI)",
+            "Analista (sistemas, datos, procesos o soluciones tecnológicas)",
+            "Especialista (ciberseguridad, arquitectura de software, infraestructura tecnológica, entre otros)",
+            "Supervisor / Coordinador de área tecnológica",
+            "Jefatura o Gerencial (gestión de proyectos, dirección de TI, transformación digital)",
+            "Consultor tecnológico",
+            "Docente / Capacitador"
     );
 
     public static final List<String> TIPOS_ENTREGABLE = List.of(

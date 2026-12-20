@@ -61,6 +61,7 @@ public class EncuestaTituladoView extends VerticalLayout {
             boolean verForm = e.getSelectedTab() == tabFormulario;
             panelFormulario.setVisible(verForm);
             panelRespuestas.setVisible(!verForm);
+            AnimacionUI.animarEntrada(verForm ? panelFormulario : panelRespuestas);
         });
 
         add(
@@ -152,9 +153,17 @@ public class EncuestaTituladoView extends VerticalLayout {
 
             // Solo guardar campos aplicables a la última situación laboral elegida (PM-11)
             r.setEmpresa(secLaboral.getEmpresa());
+            r.setRubro(secLaboral.getRubro());
+            r.setRubroOtro(secLaboral.getRubroOtro());
             r.setOcupacion(secLaboral.getOcupacion());
             r.setCargo(secLaboral.getOcupacion());
             r.setSector(secLaboral.getSector());
+            r.setDepartamento(secLaboral.getDepartamento());
+            r.setAreaOrganizacion(secLaboral.getAreaOrganizacion());
+            r.setPertinenciaLabores(secLaboral.getPertinenciaLabores());
+            r.setAntiguedadTrabajoActual(secLaboral.getAntiguedadTrabajoActual());
+            r.setMedioObtencionTrabajo(secLaboral.getMedioObtencionTrabajo());
+            r.setRangoRemuneracion(secLaboral.getRangoRemuneracion());
             r.setEsPrimerEmpleo(secLaboral.getPrimerEmpleoTexto());
             r.setTiempoPrimerEmpleo(secLaboral.getTiempoPrimerEmpleo());
             r.setCantidadEmpleos(secLaboral.getCantidadEmpleos());
@@ -192,9 +201,10 @@ public class EncuestaTituladoView extends VerticalLayout {
             r.setAspectosMejorar(secCurricular.getAspectosMejorar());
             r.setAsignaturasUtiles(secCurricular.getAsignaturasUtiles());
             r.setAsignaturasInutiles(secCurricular.getAsignaturasInutiles());
-            if (secCurricular.getComentarioAdicional() != null) {
-                r.setAsignaturaVentajaOtra(secCurricular.getComentarioAdicional());
-            }
+            r.setAsignaturaVentajaOtra(secCurricular.getAsignaturaVentajaOtra() != null
+                    ? secCurricular.getAsignaturaVentajaOtra()
+                    : secCurricular.getComentarioAdicional());
+            r.setAsignaturaPocoUtilOtra(secCurricular.getAsignaturaPocoUtilOtra());
 
             // Privacidad y consentimiento (PM-13)
             Boolean intRed = secContacto.getInteresadoRed();

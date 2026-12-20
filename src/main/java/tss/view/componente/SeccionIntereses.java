@@ -95,7 +95,9 @@ public class SeccionIntereses extends VerticalLayout {
         interesadoPosgrado.addValueChangeListener(e -> {
             boolean si = "SI".equals(e.getValue());
             panelInteres.setVisible(si);
-            if (!si) {
+            if (si) {
+                tss.view.AnimacionUI.animarEntrada(panelInteres);
+            } else {
                 nivelPosgradoInteres.clear();
                 areaInteresPosgrado.clear();
                 areaInteresPosgrado.setEnabled(false);

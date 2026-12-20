@@ -37,7 +37,9 @@ public class SeccionFormacion extends VerticalLayout {
         realizoPosgrado.addValueChangeListener(e -> {
             boolean si = "SI".equals(e.getValue());
             panelDetalles.setVisible(si);
-            if (!si) {
+            if (si) {
+                tss.view.AnimacionUI.animarEntrada(panelDetalles);
+            } else {
                 nivelPosgrado.clear();
                 institucionPosgrado.clear();
                 financiamientoPosgrado.clear();
@@ -51,7 +53,9 @@ public class SeccionFormacion extends VerticalLayout {
         financiamientoPosgrado.addValueChangeListener(e -> {
             boolean parcial = EncuestaCatalogos.esBecaParcial(e.getValue());
             financiamientoResto.setVisible(parcial);
-            if (!parcial) {
+            if (parcial) {
+                tss.view.AnimacionUI.animarEntrada(financiamientoResto);
+            } else {
                 financiamientoResto.clear();
                 financiamientoResto.setInvalid(false);
             }

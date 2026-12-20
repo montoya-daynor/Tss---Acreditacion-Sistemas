@@ -4,6 +4,7 @@ import com.vaadin.flow.component.checkbox.CheckboxGroup;
 import com.vaadin.flow.component.orderedlayout.VerticalLayout;
 import com.vaadin.flow.component.radiobutton.RadioButtonGroup;
 import com.vaadin.flow.component.textfield.TextArea;
+import com.vaadin.flow.component.textfield.TextField;
 import tss.entity.*;
 import tss.service.EncuestaCatalogos;
 
@@ -18,7 +19,9 @@ public class SeccionCurricular extends VerticalLayout {
     private final CheckboxGroup<String> aspectosUtiles = new CheckboxGroup<>();
     private final CheckboxGroup<String> aspectosMejorar = new CheckboxGroup<>();
     private final CheckboxGroup<String> asignaturasUtiles = new CheckboxGroup<>();
+    private final TextField asignaturaVentajaOtra = new TextField("Otra asignatura que brindó ventaja competitiva (opcional)");
     private final CheckboxGroup<String> asignaturasInutiles = new CheckboxGroup<>();
+    private final TextField asignaturaPocoUtilOtra = new TextField("Otra asignatura poco útil (opcional)");
     private final TextArea comentarioAdicional = new TextArea("Comentarios u observaciones adicionales (no incluya datos personales)");
 
     public SeccionCurricular() {
@@ -50,10 +53,11 @@ public class SeccionCurricular extends VerticalLayout {
                 "Incremento de actividades extracurriculares.",
                 "Ofrecimiento de más opciones de especialización.");
 
-        asignaturasUtiles.setLabel("Asignaturas que le brindaron ventaja competitiva");
+        asignaturasUtiles.setLabel("Indique 5 asignaturas que le brindaron ventaja competitiva");
         asignaturasUtiles.setItems("Introducción", "Base de Datos", "Inteligencia Artificial",
                 "Redes de Computadora", "Electivas", "T.I.S.", "Básicas (Física, Cálculo, Álgebras)",
                 "Planificación de Proyectos y Gestión", "Tecnología Redes Avanzadas");
+        asignaturaVentajaOtra.setWidthFull();
 
         asignaturasInutiles.setLabel("Asignaturas que no resultaron de mucha utilidad");
         asignaturasInutiles.setItems("Básicas (Física, Cálculo, Álgebras)",
@@ -61,12 +65,16 @@ public class SeccionCurricular extends VerticalLayout {
                 "Graficación por Computadora", "Robótica", "Taller de Programación en Bajo Nivel",
                 "Teoría de Autómatas y Leng. Formales", "Programación Funcional",
                 "Teoría de Grafos", "Contabilidad Básica");
+        asignaturaPocoUtilOtra.setWidthFull();
 
         comentarioAdicional.setWidthFull();
         comentarioAdicional.setPlaceholder("Las consultas y exportaciones públicas ocultan automáticamente correos o teléfonos.");
 
         add(satisfaccionFormacion, concordanciaMercado,
-                aspectosUtiles, aspectosMejorar, asignaturasUtiles, asignaturasInutiles, comentarioAdicional);
+                aspectosUtiles, aspectosMejorar,
+                asignaturasUtiles, asignaturaVentajaOtra,
+                asignaturasInutiles, asignaturaPocoUtilOtra,
+                comentarioAdicional);
     }
 
     public String getSatisfaccionFormacion() {
@@ -75,6 +83,16 @@ public class SeccionCurricular extends VerticalLayout {
 
     public String getConcordanciaMercado() {
         return EncuestaCatalogos.likertEtiquetaDesdeEntrada(concordanciaMercado.getValue());
+    }
+
+    public String getAsignaturaVentajaOtra() {
+        String v = asignaturaVentajaOtra.getValue();
+        return (v == null || v.isBlank()) ? null : v.trim();
+    }
+
+    public String getAsignaturaPocoUtilOtra() {
+        String v = asignaturaPocoUtilOtra.getValue();
+        return (v == null || v.isBlank()) ? null : v.trim();
     }
 
     public String getComentarioAdicional() {
@@ -112,7 +130,9 @@ public class SeccionCurricular extends VerticalLayout {
         aspectosUtiles.clear();
         aspectosMejorar.clear();
         asignaturasUtiles.clear();
+        asignaturaVentajaOtra.clear();
         asignaturasInutiles.clear();
+        asignaturaPocoUtilOtra.clear();
         comentarioAdicional.clear();
     }
 }
