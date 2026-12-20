@@ -15,9 +15,11 @@ import com.vaadin.flow.component.sidenav.SideNav;
 import com.vaadin.flow.component.sidenav.SideNavItem;
 import com.vaadin.flow.router.RouterLayout;
 import com.vaadin.flow.router.RouterLink;
+import com.vaadin.flow.server.auth.AnonymousAllowed;
 import tss.security.SecurityService;
 
 // LAYOUT PRINCIPAL CON SIDEBAR DE NAVEGACIÓN INSTITUCIONAL
+@AnonymousAllowed
 public class MainLayout extends AppLayout implements RouterLayout {
 
     private final SecurityService securityService;
