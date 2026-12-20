@@ -3,13 +3,14 @@ package tss.view.componente;
 import com.vaadin.flow.component.checkbox.CheckboxGroup;
 import com.vaadin.flow.component.orderedlayout.VerticalLayout;
 import com.vaadin.flow.component.radiobutton.RadioButtonGroup;
+import com.vaadin.flow.component.textfield.TextArea;
 import tss.entity.*;
+import tss.service.EncuestaCatalogos;
 
 import java.util.List;
-import java.util.Set;
 import java.util.stream.Collectors;
 
-// SECCIÓN 4 (HU4): EVALÚA BRECHAS ENTRE FORMACIÓN RECIBIDA Y REQUERIMIENTOS DEL MERCADO
+// SECCIÓN 4 (HU4): ESCALAS LIKERT 1-4 ESTANDARIZADAS SIN PRESELECCIÓN (PM-09)
 public class SeccionCurricular extends VerticalLayout {
 
     private final RadioButtonGroup<String> satisfaccionFormacion = new RadioButtonGroup<>();
@@ -18,15 +19,18 @@ public class SeccionCurricular extends VerticalLayout {
     private final CheckboxGroup<String> aspectosMejorar = new CheckboxGroup<>();
     private final CheckboxGroup<String> asignaturasUtiles = new CheckboxGroup<>();
     private final CheckboxGroup<String> asignaturasInutiles = new CheckboxGroup<>();
+    private final TextArea comentarioAdicional = new TextArea("Comentarios u observaciones adicionales (no incluya datos personales)");
 
     public SeccionCurricular() {
-        satisfaccionFormacion.setLabel("Grado de satisfacción con la formación recibida");
-        satisfaccionFormacion.setItems("Totalmente en desacuerdo", "En desacuerdo",
-                "De acuerdo", "Totalmente de acuerdo");
+        setPadding(false);
+        setSpacing(true);
 
-        concordanciaMercado.setLabel("Concordancia entre formación y requerimientos del mercado");
-        concordanciaMercado.setItems("Totalmente en desacuerdo", "En desacuerdo",
-                "De acuerdo", "Totalmente de acuerdo");
+        // PM-09: Las 4 opciones en orden 1 a 4, sin ninguna marcada inicialmente
+        satisfaccionFormacion.setLabel("Grado de satisfacción con la formación recibida (1 = Totalmente en desacuerdo … 4 = Totalmente de acuerdo)");
+        satisfaccionFormacion.setItems(EncuestaCatalogos.ESCALA_LIKERT_4_TEXTOS);
+
+        concordanciaMercado.setLabel("Concordancia entre formación y requerimientos del mercado (1 = Totalmente en desacuerdo … 4 = Totalmente de acuerdo)");
+        concordanciaMercado.setItems(EncuestaCatalogos.ESCALA_LIKERT_4_TEXTOS);
 
         aspectosUtiles.setLabel("Aspectos de la carrera que resultaron de bastante utilidad");
         aspectosUtiles.setItems(
@@ -46,7 +50,7 @@ public class SeccionCurricular extends VerticalLayout {
                 "Incremento de actividades extracurriculares.",
                 "Ofrecimiento de más opciones de especialización.");
 
-        asignaturasUtiles.setLabel("5 asignaturas que le brindaron ventaja competitiva");
+        asignaturasUtiles.setLabel("Asignaturas que le brindaron ventaja competitiva");
         asignaturasUtiles.setItems("Introducción", "Base de Datos", "Inteligencia Artificial",
                 "Redes de Computadora", "Electivas", "T.I.S.", "Básicas (Física, Cálculo, Álgebras)",
                 "Planificación de Proyectos y Gestión", "Tecnología Redes Avanzadas");
@@ -58,14 +62,26 @@ public class SeccionCurricular extends VerticalLayout {
                 "Teoría de Autómatas y Leng. Formales", "Programación Funcional",
                 "Teoría de Grafos", "Contabilidad Básica");
 
+        comentarioAdicional.setWidthFull();
+        comentarioAdicional.setPlaceholder("Las consultas y exportaciones públicas ocultan automáticamente correos o teléfonos.");
+
         add(satisfaccionFormacion, concordanciaMercado,
-                aspectosUtiles, aspectosMejorar, asignaturasUtiles, asignaturasInutiles);
+                aspectosUtiles, aspectosMejorar, asignaturasUtiles, asignaturasInutiles, comentarioAdicional);
     }
 
-    public String getSatisfaccionFormacion() { return satisfaccionFormacion.getValue(); }
-    public String getConcordanciaMercado() { return concordanciaMercado.getValue(); }
+    public String getSatisfaccionFormacion() {
+        return EncuestaCatalogos.likertEtiquetaDesdeEntrada(satisfaccionFormacion.getValue());
+    }
 
-    // CONVIERTE LOS SETS DE CHECKBOXES A LISTAS DE ENTIDADES JPA
+    public String getConcordanciaMercado() {
+        return EncuestaCatalogos.likertEtiquetaDesdeEntrada(concordanciaMercado.getValue());
+    }
+
+    public String getComentarioAdicional() {
+        String v = comentarioAdicional.getValue();
+        return (v == null || v.isBlank()) ? null : v.trim();
+    }
+
     public List<RespuestaTituladoAspectoUtil> getAspectosUtiles() {
         return aspectosUtiles.getSelectedItems().stream()
                 .map(a -> { var e = new RespuestaTituladoAspectoUtil(); e.setAspecto(a); return e; })
@@ -97,5 +113,6 @@ public class SeccionCurricular extends VerticalLayout {
         aspectosMejorar.clear();
         asignaturasUtiles.clear();
         asignaturasInutiles.clear();
+        comentarioAdicional.clear();
     }
 }

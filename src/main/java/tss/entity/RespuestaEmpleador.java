@@ -12,6 +12,33 @@ public class RespuestaEmpleador {
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
 
+    // PM-01: Identificación formal unificada con planilla e informe
+    @Column(name = "codigo_empresa", unique = true, length = 30)
+    private String codigoEmpresa;
+
+    @Column(name = "nit", length = 40)
+    private String nit;
+
+    @Column(name = "ubicacion", length = 150)
+    private String ubicacion;
+
+    @Column(name = "dominio_web", length = 150)
+    private String dominioWeb;
+
+    // PM-02: Solo cargo o área responsable, sin exponer datos personales
+    @Column(name = "area_referente", length = 120)
+    private String areaReferente;
+
+    // PM-04: Respaldo documental y estado de encuesta
+    @Column(name = "numero_anexo", length = 40)
+    private String numeroAnexo;
+
+    @Column(name = "estado_encuesta", length = 40)
+    private String estadoEncuesta = "Respondida";
+
+    @Column(name = "observacion_respaldo", length = 255)
+    private String observacionRespaldo;
+
     @Column(name = "fecha_respuesta")
     private LocalDateTime fechaRespuesta = LocalDateTime.now();
 
@@ -131,6 +158,43 @@ public class RespuestaEmpleador {
 
     public Long getId() { return id; }
     public void setId(Long id) { this.id = id; }
+
+    public String getCodigoEmpresa() { return codigoEmpresa; }
+    public void setCodigoEmpresa(String codigoEmpresa) { this.codigoEmpresa = codigoEmpresa; }
+
+    public String getCodigoEmpresaEfectivo() {
+        if (codigoEmpresa != null && !codigoEmpresa.isBlank()) return codigoEmpresa;
+        return id != null ? String.format("EMP-%03d", id) : "SIN-CODIGO";
+    }
+
+    public String getNit() { return nit; }
+    public void setNit(String nit) { this.nit = nit; }
+
+    public String getUbicacion() { return ubicacion; }
+    public void setUbicacion(String ubicacion) { this.ubicacion = ubicacion; }
+
+    public String getDominioWeb() { return dominioWeb; }
+    public void setDominioWeb(String dominioWeb) { this.dominioWeb = dominioWeb; }
+
+    public String getAreaReferente() { return areaReferente; }
+    public void setAreaReferente(String areaReferente) { this.areaReferente = areaReferente; }
+
+    public String getNumeroAnexo() { return numeroAnexo; }
+    public void setNumeroAnexo(String numeroAnexo) { this.numeroAnexo = numeroAnexo; }
+
+    public String getEstadoEncuesta() { return estadoEncuesta; }
+    public void setEstadoEncuesta(String estadoEncuesta) { this.estadoEncuesta = estadoEncuesta; }
+
+    public String getObservacionRespaldo() { return observacionRespaldo; }
+    public void setObservacionRespaldo(String observacionRespaldo) { this.observacionRespaldo = observacionRespaldo; }
+
+    public String getDatoVerificableResumen() {
+        java.util.List<String> partes = new java.util.ArrayList<>();
+        if (nit != null && !nit.isBlank()) partes.add("NIT: " + nit.trim());
+        if (ubicacion != null && !ubicacion.isBlank()) partes.add(ubicacion.trim());
+        if (dominioWeb != null && !dominioWeb.isBlank()) partes.add(dominioWeb.trim());
+        return partes.isEmpty() ? "Sin dato verificable" : String.join(" · ", partes);
+    }
 
     public LocalDateTime getFechaRespuesta() { return fechaRespuesta; }
     public void setFechaRespuesta(LocalDateTime fechaRespuesta) { this.fechaRespuesta = fechaRespuesta; }

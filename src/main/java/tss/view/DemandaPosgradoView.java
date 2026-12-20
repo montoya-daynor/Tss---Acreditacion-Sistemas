@@ -4,6 +4,7 @@ import com.vaadin.flow.component.html.*;
 import com.vaadin.flow.component.orderedlayout.VerticalLayout;
 import com.vaadin.flow.router.PageTitle;
 import com.vaadin.flow.router.Route;
+import com.vaadin.flow.server.auth.AnonymousAllowed;
 import tss.entity.RespuestaTitulado;
 import tss.service.ReporteService;
 import tss.service.RespuestaTituladoService;
@@ -15,6 +16,7 @@ import java.util.Map;
 // DEMANDA DE POSGRADO HU2: ESTUDIO DE MERCADO PARA FORMACIÓN CONTINUA Y POSGRADO
 @Route(value = "demanda-posgrado", layout = MainLayout.class)
 @PageTitle("Demanda de Posgrado - Análisis de Mercado UMSS")
+@AnonymousAllowed
 public class DemandaPosgradoView extends VerticalLayout {
 
     public DemandaPosgradoView(RespuestaTituladoService tituladoService, ReporteService reporteService) {

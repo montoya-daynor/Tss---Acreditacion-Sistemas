@@ -4,16 +4,17 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.transaction.annotation.Transactional;
 import tss.service.CsvTituladosImportService;
 
 import java.io.ByteArrayInputStream;
 import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
-import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.*;
 
 @SpringBootTest
+@Transactional
 public class CsvTituladosImportServiceTest {
 
     static {
@@ -27,131 +28,46 @@ public class CsvTituladosImportServiceTest {
     private JdbcTemplate jdbcTemplate;
 
     @Test
-    void testImportSampleCsv() throws Exception {
-        // Build a mock 55-column CSV with 1 header and 2 rows
-        StringBuilder csv = new StringBuilder();
-        // 55 headers
-        for (int i = 0; i < 55; i++) {
-            csv.append("Header").append(i).append(i == 54 ? "\n" : ";");
-        }
+    void testImportNoDestructivoDuplicadosYErrores() {
+        Integer antes = jdbcTemplate.queryForObject("SELECT count(*) FROM respuesta_titulado", Integer.class);
+        assertNotNull(antes);
 
-        // Row 1
-        String[] row1 = new String[55];
-        row1[0] = "1";
-        row1[1] = "15/03/2024 10:30";
-        row1[2] = "15/03/2024 10:45";
-        row1[3] = "anonymous";
-        row1[4] = "23 - 26 años";
-        row1[5] = "Hombre";
-        row1[6] = "SI";
-        row1[7] = "DIPLOMADO";
-        row1[8] = "DIRECCIÓN DE POSGRADO FCyT";
-        row1[9] = "FINANCIADO CON RECURSOS PROPIOS";
-        row1[10] = "Diplomado en Desarrollo Web";
-        row1[11] = "SI";
-        row1[12] = "IA";
-        row1[13] = "DIRECCIÓN DE POSGRADO FCyT";
-        row1[14] = "De acuerdo";
-        row1[15] = "2,5";
-        row1[16] = "0,5";
-        row1[17] = "Actualmente me encuentro trabajando en una organización";
-        row1[18] = "Empresa X";
-        row1[19] = "Desarrollo de Software";
-        row1[20] = "";
-        row1[21] = "PRIVADO";
-        row1[22] = "COCHABAMBA";
-        row1[23] = "Desarrollo";
-        row1[24] = "";
-        row1[25] = "Desarrollo";
-        row1[26] = "";
-        row1[27] = "De acuerdo";
-        row1[28] = "Entre 2 a 5 años";
-        row1[29] = "POSTULACIÓN COMPETITIVA (CONVOCATORIAS PÚBLICAS Y PRIVADAS)";
-        row1[30] = "Entre Bs. 5.001 - Bs. 7.000";
-        row1[31] = "";
-        row1[32] = "";
-        row1[33] = "";
-        row1[34] = "";
-        row1[35] = "";
-        row1[36] = "NO";
-        row1[37] = "";
-        row1[38] = "";
-        row1[39] = "Menos de 1 mes";
-        row1[40] = "2";
-        row1[41] = "Satisfecho";
-        row1[42] = "De acuerdo";
-        row1[43] = "Programación, Base de Datos";
-        row1[44] = "Infraestructura";
-        row1[45] = "Programación, Redes";
-        row1[46] = "-";
-        row1[47] = "Química";
-        row1[48] = "";
-        row1[49] = "SI";
-        row1[50] = "contacto@ejemplo.com";
-        row1[51] = "77712345";
-        row1[52] = "https://linkedin.com/in/titulado1";
-        row1[53] = "30";
-        row1[54] = "6";
+        String csvValido = "codigo_respuesta;edad;genero;situacion_laboral;anios_vida_profesional;anios_desempleo\n"
+                + "TEST-PM12-001;27 - 30 años;Mujer;Actualmente me encuentro trabajando en una organización;3;0.5\n"
+                + "TEST-PM12-002;23 - 26 años;Hombre;Actualmente NO trabajo;1;0\n";
 
-        row1[0] = "999999";
-        for (int i = 0; i < 55; i++) {
-            csv.append(row1[i]).append(i == 54 ? "\n" : ";");
-        }
+        // 1. Primera carga: agrega 2 registros nuevos sin borrar los existentes
+        var r1 = importService.importar(new ByteArrayInputStream(csvValido.getBytes(StandardCharsets.UTF_8)));
+        assertTrue(r1.isExito(), r1.getMensaje());
+        assertEquals(2, r1.getFilasImportadas());
+        Integer despues1 = jdbcTemplate.queryForObject("SELECT count(*) FROM respuesta_titulado", Integer.class);
+        assertEquals(antes + 2, despues1);
 
-        try {
-            ByteArrayInputStream stream = new ByteArrayInputStream(csv.toString().getBytes(StandardCharsets.UTF_8));
-            var result = importService.importar(stream);
+        // 2. Recargar el mismo archivo: detecta duplicados, NO borra ni duplica
+        var r2 = importService.importar(new ByteArrayInputStream(csvValido.getBytes(StandardCharsets.UTF_8)));
+        assertEquals(0, r2.getFilasImportadas());
+        assertEquals(2, r2.getFilasDuplicadas());
+        Integer despues2 = jdbcTemplate.queryForObject("SELECT count(*) FROM respuesta_titulado", Integer.class);
+        assertEquals(antes + 2, despues2);
 
-            assertTrue(result.isExito(), "Import should be successful: " + result.getMensaje());
-            assertEquals(1, result.getFilasImportadas());
-
-            Integer count = jdbcTemplate.queryForObject("SELECT count(*) FROM respuesta_titulado", Integer.class);
-            assertEquals(1, count);
-        } finally {
-            // Re-establecer los 148 registros oficiales para la aplicación y los demás tests
-            try (InputStream is = getClass().getResourceAsStream("/encuesta_titulados_limpio_v2.csv")) {
-                if (is != null) {
-                    importService.importar(is);
-                }
-            }
-        }
+        // 3. Cargar archivo con errores: rechaza y conserva todos los registros previos
+        String csvInvalido = "codigo_respuesta;edad;genero;situacion_laboral;anios_vida_profesional\n"
+                + "TEST-PM12-003;27 - 30 años;Mujer;Actualmente me encuentro trabajando en una organización;abc\n";
+        var r3 = importService.importar(new ByteArrayInputStream(csvInvalido.getBytes(StandardCharsets.UTF_8)));
+        assertFalse(r3.isExito());
+        assertEquals(0, r3.getFilasImportadas());
+        Integer despues3 = jdbcTemplate.queryForObject("SELECT count(*) FROM respuesta_titulado", Integer.class);
+        assertEquals(antes + 2, despues3);
     }
 
     @Test
-    void testImportTituladosCsvNuevo184Filas() throws Exception {
-        try {
-            try (InputStream is = getClass().getResourceAsStream("/encuesta_titulados_184.csv")) {
-                assertNotNull(is, "El archivo encuesta_titulados_184.csv debe existir en classpath");
-
-                var result = importService.importar(is);
-                assertTrue(result.isExito(), "La importación del nuevo CSV debe ser exitosa: " + result.getMensaje());
-                assertEquals(184, result.getFilasImportadas(), "Deben importarse exactamente 184 registros");
-
-                Integer count = jdbcTemplate.queryForObject("SELECT count(*) FROM respuesta_titulado", Integer.class);
-                assertEquals(184, count, "La tabla respuesta_titulado debe contener 184 registros");
-
-                // Verificar fila 1
-                Map<String, Object> fila1 = jdbcTemplate.queryForMap(
-                        "SELECT rango_edad, genero, situacion_laboral FROM respuesta_titulado WHERE id = 1");
-                assertEquals("27 - 30 años", fila1.get("rango_edad"));
-                assertEquals("Hombre", fila1.get("genero"));
-                assertTrue(fila1.get("situacion_laboral").toString().contains("emprendimiento propio"));
-
-                // Verificar fila 2 con cálculo automático de meses (6 años = 72 meses)
-                Map<String, Object> fila2 = jdbcTemplate.queryForMap(
-                        "SELECT anios_vida_profesional, meses_vida_profesional, anios_desempleo, meses_desempleo FROM respuesta_titulado WHERE id = 2");
-                assertEquals(6.0, ((Number) fila2.get("anios_vida_profesional")).doubleValue(), 0.01);
-                assertEquals(72, ((Number) fila2.get("meses_vida_profesional")).intValue());
-                assertEquals(0.0, ((Number) fila2.get("anios_desempleo")).doubleValue(), 0.01);
-                assertEquals(0, ((Number) fila2.get("meses_desempleo")).intValue());
-            }
-        } finally {
-            // Re-establecer los 148 registros oficiales para la aplicación y los demás tests
-            try (InputStream is = getClass().getResourceAsStream("/encuesta_titulados_limpio_v2.csv")) {
-                if (is != null) {
-                    importService.importar(is);
-                }
-            }
+    void testPreviewCsvOficial184Filas() throws Exception {
+        try (InputStream is = getClass().getResourceAsStream("/encuesta_titulados_184.csv")) {
+            assertNotNull(is, "El archivo encuesta_titulados_184.csv debe existir en classpath");
+            var preview = importService.previsualizar(is);
+            assertEquals(184, preview.totalFilasLeidas(), "Debe leer exactamente 184 filas");
+            assertEquals(0, preview.filasRechazadas(), "No debe rechazar filas válidas: " + preview.errores());
+            assertTrue(preview.columnasObligatoriasFaltantes().isEmpty());
         }
     }
 }

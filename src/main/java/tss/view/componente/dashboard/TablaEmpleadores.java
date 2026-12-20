@@ -2,20 +2,41 @@ package tss.view.componente.dashboard;
 
 import com.vaadin.flow.component.grid.Grid;
 import tss.entity.RespuestaEmpleador;
+import tss.service.PrivacidadService;
 
 import java.util.List;
 
-// TABLA CON TODAS LAS RESPUESTAS INDIVIDUALES DE EMPLEADORES
+// TABLA CON IDENTIFICACIÓN FORMAL (PM-01), ÁREA REFERENTE SIN DATOS PERSONALES (PM-02),
+// PRIVACIDAD (PM-03) Y RESPALDO DE ANEXOS (PM-04)
 public class TablaEmpleadores extends Grid<RespuestaEmpleador> {
 
     public TablaEmpleadores(List<RespuestaEmpleador> datos) {
-        super(RespuestaEmpleador.class, false);
+        this(datos, new PrivacidadService());
+    }
 
-        addColumn(r -> r.getId() != null ? r.getId() : "")
-                .setHeader("ID").setWidth("60px").setFlexGrow(0).setSortable(true);
+    public TablaEmpleadores(List<RespuestaEmpleador> datos, PrivacidadService privacidad) {
+        super(RespuestaEmpleador.class, false);
+        PrivacidadService priv = privacidad != null ? privacidad : new PrivacidadService();
+
+        addColumn(RespuestaEmpleador::getCodigoEmpresaEfectivo)
+                .setHeader("Código").setWidth("100px").setFlexGrow(0).setSortable(true).setFrozen(true);
 
         addColumn(r -> r.getNombreOrganizacion() != null ? r.getNombreOrganizacion() : "—")
                 .setHeader("Organización").setAutoWidth(true).setSortable(true).setResizable(true);
+
+        addColumn(RespuestaEmpleador::getDatoVerificableResumen)
+                .setHeader("NIT / Ubicación / Dominio").setAutoWidth(true).setResizable(true);
+
+        // PM-02: Solo cargo o área responsable; nunca nombre, teléfono ni correo personal
+        addColumn(r -> priv.sanitizarAreaReferente(r.getAreaReferente()))
+                .setHeader("Área / Cargo Referente").setAutoWidth(true).setSortable(true).setResizable(true);
+
+        // PM-04: Distinguir contacto de encuesta respondida y citar anexo
+        addColumn(r -> r.getEstadoEncuesta() != null ? r.getEstadoEncuesta() : "Respondida")
+                .setHeader("Estado").setAutoWidth(true).setSortable(true).setResizable(true);
+
+        addColumn(r -> r.getNumeroAnexo() != null && !r.getNumeroAnexo().isBlank() ? r.getNumeroAnexo() : "Sin anexo")
+                .setHeader("Anexo").setAutoWidth(true).setResizable(true);
 
         addColumn(r -> r.getTipoOrganizacion() != null ? r.getTipoOrganizacion() : "—")
                 .setHeader("Tipo").setAutoWidth(true).setSortable(true).setResizable(true);
@@ -38,13 +59,14 @@ public class TablaEmpleadores extends Grid<RespuestaEmpleador> {
         addColumn(r -> r.getMedioConvocatoria() != null ? r.getMedioConvocatoria() : "—")
                 .setHeader("Medio Convocatoria").setAutoWidth(true).setSortable(true).setResizable(true);
 
-        addColumn(r -> r.getAreasEmergentes() != null ? r.getAreasEmergentes() : "—")
+        // PM-03: Sanitizar campos abiertos contra correos/teléfonos/enlaces personales
+        addColumn(r -> r.getAreasEmergentes() != null ? priv.sanitizarTexto(r.getAreasEmergentes()) : "—")
                 .setHeader("Áreas Emergentes").setWidth("250px").setResizable(true);
 
-        addColumn(r -> r.getHerramientasRequeridas() != null ? r.getHerramientasRequeridas() : "—")
+        addColumn(r -> r.getHerramientasRequeridas() != null ? priv.sanitizarTexto(r.getHerramientasRequeridas()) : "—")
                 .setHeader("Herramientas Requeridas").setWidth("250px").setResizable(true);
 
-        addColumn(r -> r.getHabilidadesRequeridas() != null ? r.getHabilidadesRequeridas() : "—")
+        addColumn(r -> r.getHabilidadesRequeridas() != null ? priv.sanitizarTexto(r.getHabilidadesRequeridas()) : "—")
                 .setHeader("Habilidades Requeridas").setWidth("250px").setResizable(true);
 
         addColumn(r -> r.getLkConfianzaFormadora() != null ? r.getLkConfianzaFormadora() : "—")

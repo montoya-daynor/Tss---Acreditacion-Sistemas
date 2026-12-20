@@ -16,9 +16,9 @@ import java.util.Locale;
 import java.util.Objects;
 
 /**
- * Componente visual para la Fase 3:
- * Presenta la Tabla por Intervalos de Sturges y los 3 gráficos de calidad interactivos
- * (Histograma + Polígono, Boxplot con detección de outliers y Ojiva porcentual).
+ * Componente visual de distribución de calidad (PM-17):
+ * Todos los indicadores, conteos, excluidos, límites de Tukey y textos de diagnóstico
+ * se calculan dinámicamente a partir de los datos reales (sin cifras fijas).
  */
 public class PanelDistribucionCalidad extends VerticalLayout {
 
@@ -29,7 +29,9 @@ public class PanelDistribucionCalidad extends VerticalLayout {
         setPadding(false);
         setSpacing(true);
 
-        // 1. Extraer serie de meses de desempleo/búsqueda
+        int totalRegistros = datos.size();
+
+        // 1. Extraer serie de meses de desempleo/búsqueda sin redondear
         List<Double> mesesDesemp = datos.stream()
                 .map(r -> {
                     if (r.getMesesDesempleo() != null) return r.getMesesDesempleo().doubleValue();
@@ -39,24 +41,35 @@ public class PanelDistribucionCalidad extends VerticalLayout {
                 .filter(Objects::nonNull)
                 .toList();
 
+        int validos = mesesDesemp.size();
+        int excluidos = Math.max(0, totalRegistros - validos);
+
         MetricaEstadistica metrica = reporteService.calcularMetrica("Tiempo de Búsqueda Laboral (Meses)", mesesDesemp);
         List<IntervaloFrecuencia> intervalos = reporteService.generarTablaIntervalos(mesesDesemp, 0);
 
-        // 2. Encabezado de la sección
+        double limiteSupTukey = metrica.q3() + 1.5 * metrica.iqr();
+        int cantOutliers = metrica.outliers().size();
+        double maxVal = metrica.max();
+        double pctPrimerIntervalo = intervalos.isEmpty() ? 0.0 : intervalos.get(0).porcentaje();
+        String rangoPrimerIntervalo = intervalos.isEmpty() ? "-" : intervalos.get(0).intervalo();
+
+        // 2. Encabezado de la sección con trazabilidad metodológica (PM-17)
         H3 titulo = new H3("Validación de Calidad y Distribución — Tiempo de Búsqueda Laboral");
         titulo.getStyle()
                 .set("color", "#003366")
                 .set("margin", "1.5rem 0 0.25rem 0");
 
-        Paragraph descripcion = new Paragraph(
-                "Análisis de distribución de frecuencias agrupadas (Regla de Sturges k=" + intervalos.size() + "), " +
-                "curva de tendencia y detección algorítmica de valores atípicos (Criterio de Tukey) para la acreditación ARCUSUR.");
+        Paragraph descripcion = new Paragraph(String.format(LOC_ES,
+                "Unidad: meses. Muestra válida: %d de %d titulados (%d excluido(s) por dato en blanco/no informado). " +
+                "Varianza muestral (s², denominador n - 1, corrección de Bessel). " +
+                "Regla de Sturges: k = %d intervalos. Atípicos por criterio de Tukey (Q₃ + 1.5·IQR).",
+                validos, totalRegistros, excluidos, intervalos.size()));
         descripcion.getStyle()
                 .set("color", "#555555")
                 .set("font-size", "0.9rem")
                 .set("margin-bottom", "1rem");
 
-        // 3. Grid de Gráficos Superiores (2 Columnas Simétricas: Histograma y Boxplot)
+        // 3. Grid de Gráficos Superiores (2 Columnas Simétricas)
         Div gridSuperior = new Div();
         gridSuperior.getStyle()
                 .set("display", "grid")
@@ -65,26 +78,26 @@ public class PanelDistribucionCalidad extends VerticalLayout {
                 .set("width", "100%")
                 .set("margin-bottom", "1.25rem");
 
-        // Gráfico A: Histograma y Polígono de frecuencias
         Div cardHistograma = crearCardGrafico(
                 "Histograma y Polígono de Tendencia",
-                "Distribución agrupada en 8 clases (Sturges) y curva suavizada de tendencia.",
+                String.format(LOC_ES, "Distribución agrupada en %d clase(s) (Sturges) sobre n = %d respuestas válidas.",
+                        intervalos.size(), validos),
                 graficos.histogramaPoligono(intervalos, "Distribución de Frecuencias (Sturges)", "Meses de Búsqueda")
         );
 
-        // Gráfico B: Diagrama de Caja y Bigotes (Boxplot con Outliers)
         Div cardBoxplot = crearCardGrafico(
                 "Diagrama de Caja (Boxplot) y Valores Atípicos",
-                "Distribución por cuartiles (Q1, Me, Q3) y 12 outliers detectados (> 30 meses).",
+                String.format(LOC_ES, "Distribución por cuartiles (Q₁=%.2f, Me=%.2f, Q₃=%.2f) y %d valor(es) atípico(s) (> %.2f meses).",
+                        metrica.q1(), metrica.mediana(), metrica.q3(), cantOutliers, limiteSupTukey),
                 graficos.boxplotConOutliers(metrica, "Búsqueda (Meses)", "Meses")
         );
 
         gridSuperior.add(cardHistograma, cardBoxplot);
 
-        // Gráfico C: Ojiva Porcentual Acumulada (Ancho Completo)
+        // Gráfico C: Ojiva Porcentual Acumulada
         Div cardOjiva = crearCardGrafico(
                 "Ojiva de Inserción Laboral (% Acumulado)",
-                "Curva ascendente acumulada que ilustra el porcentaje acumulado de egresados incorporados.",
+                "Curva ascendente acumulada calculada dinámicamente con los mismos registros válidos.",
                 graficos.ojivaPorcentual(intervalos, "Curva de Inserción Laboral Acumulada (% Fi)")
         );
         cardOjiva.getStyle().set("margin-bottom", "1.5rem");
@@ -118,7 +131,7 @@ public class PanelDistribucionCalidad extends VerticalLayout {
                 .set("width", "100%")
                 .set("margin-bottom", "1rem");
 
-        // 5. Panel de Diagnóstico y Validación de Calidad
+        // 5. Diagnóstico 100% DINÁMICO (PM-17)
         Div calloutDiagnostico = new Div();
         calloutDiagnostico.getStyle()
                 .set("background", "#f0f9ff")
@@ -127,13 +140,23 @@ public class PanelDistribucionCalidad extends VerticalLayout {
                 .set("padding", "1rem 1.25rem")
                 .set("margin-top", "0.5rem");
 
-        Span titDiag = new Span("Diagnóstico de Calidad y Validación:");
+        Span titDiag = new Span("Diagnóstico Estadístico Dinámico (consistente con la base cargada):");
         titDiag.getStyle().set("font-weight", "700").set("color", "#0369a1").set("display", "block").set("margin-bottom", "0.3rem");
 
-        Paragraph txtDiag = new Paragraph(
-                "1. Forma de la Distribución: La media muestral (11.98 meses) es mayor que la mediana (10.50 meses), confirmando asimetría a la derecha (sesgo positivo). " +
-                "2. Concentración: El 91.78% de los titulados se ubica en el primer intervalo ([0 - 34.5 meses]), y el 75% (Q3) consiguió trabajo en 12 meses o menos. " +
-                "3. Valores Atípicos: El método de Tukey identificó 12 valores extremos (> 30 meses), destacando un caso atípico de 276 meses (23 años) que eleva artificialmente el promedio general.");
+        String textoDiagnostico = validos == 0
+                ? "No hay datos numéricos válidos de tiempo de búsqueda laboral para el segmento seleccionado."
+                : String.format(LOC_ES,
+                "1. Muestra y unidad: n = %d válidos en meses (%d excluido(s) por falta de dato). " +
+                "2. Tendencia central y dispersión: media = %.2f meses, mediana = %.2f meses, varianza muestral s² = %.2f meses² (n - 1), desv. estándar s = %.2f meses (%s). " +
+                "3. Concentración: el %.2f%% se ubica en el primer intervalo (%s), y el 75%% (Q₃) registró %.2f meses o menos. " +
+                "4. Valores atípicos (Tukey, > %.2f meses): se detectaron %d registro(s) atípico(s), con valor máximo de %.2f meses (%.1f años). " +
+                "Todos los cálculos usan precisión completa y se redondean únicamente al mostrar.",
+                validos, excluidos,
+                metrica.media(), metrica.mediana(), metrica.varianza(), metrica.desviacionEstandar(), metrica.asimetria(),
+                pctPrimerIntervalo, rangoPrimerIntervalo, metrica.q3(),
+                limiteSupTukey, cantOutliers, maxVal, maxVal / 12.0);
+
+        Paragraph txtDiag = new Paragraph(textoDiagnostico);
         txtDiag.getStyle().set("margin", "0").set("font-size", "0.85rem").set("color", "#334155").set("line-height", "1.5");
 
         calloutDiagnostico.add(titDiag, txtDiag);

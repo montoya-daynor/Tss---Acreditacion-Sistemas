@@ -5,10 +5,15 @@ import org.springframework.data.jpa.repository.JpaRepository;
 import tss.entity.RespuestaTitulado;
 
 import java.util.List;
+import java.util.Optional;
 
 public interface RespuestaTituladoRepository extends JpaRepository<RespuestaTitulado, Long> {
 
     @Override
     @EntityGraph(attributePaths = {"emprendedor"})
     List<RespuestaTitulado> findAll();
+
+    Optional<RespuestaTitulado> findByCodigoRespuesta(String codigoRespuesta);
+
+    boolean existsByCodigoRespuesta(String codigoRespuesta);
 }

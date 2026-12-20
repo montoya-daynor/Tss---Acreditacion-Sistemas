@@ -20,6 +20,35 @@ public class RespuestaTitulado {
     @Column(name = "id")
     private Long id;
 
+    // PM-12: Código único de respuesta para detección de duplicados sin sobrescribir
+    @Column(name = "codigo_respuesta", unique = true, length = 60)
+    private String codigoRespuesta;
+
+    // PM-06: Año de egreso numérico y ocupación de lista cerrada
+    @Column(name = "anio_egreso")
+    private Integer anioEgreso;
+
+    @Column(name = "ocupacion", length = 120)
+    private String ocupacion;
+
+    // PM-07: Nivel de posgrado de interés futuro (separado del cursado)
+    @Column(name = "nivel_posgrado_interes", length = 40)
+    private String nivelPosgradoInteres;
+
+    // PM-08: Financiamiento complementario (beca parcial) y futuro posgrado
+    @Column(name = "financiamiento_resto", length = 80)
+    private String financiamientoResto;
+
+    @Column(name = "financiamiento_futuro", length = 80)
+    private String financiamientoFuturo;
+
+    @Column(name = "financiamiento_futuro_resto", length = 80)
+    private String financiamientoFuturoResto;
+
+    // PM-13: Consentimiento explícito para almacenar datos de contacto opcionales
+    @Column(name = "autoriza_contacto")
+    private Boolean autorizaContacto = false;
+
     // Col 1: Hora de inicio
     @Column(name = "hora_inicio")
     private LocalDateTime horaInicio;
@@ -268,6 +297,41 @@ public class RespuestaTitulado {
 
     public Long getId() { return id; }
     public void setId(Long v) { this.id = v; }
+
+    public String getCodigoRespuesta() { return codigoRespuesta; }
+    public void setCodigoRespuesta(String v) { this.codigoRespuesta = v; }
+
+    public String getCodigoRespuestaEfectivo() {
+        if (codigoRespuesta != null && !codigoRespuesta.isBlank()) return codigoRespuesta;
+        return id != null ? String.format("TIT-%04d", id) : "SIN-CODIGO";
+    }
+
+    public Integer getAnioEgreso() { return anioEgreso; }
+    public void setAnioEgreso(Integer v) { this.anioEgreso = v; }
+
+    public String getOcupacion() { return ocupacion; }
+    public void setOcupacion(String v) { this.ocupacion = v; }
+
+    public String getOcupacionEfectiva() {
+        if (ocupacion != null && !ocupacion.isBlank()) return ocupacion;
+        if (cargoOtro != null && !cargoOtro.isBlank() && !"-".equals(cargoOtro.trim())) return cargoOtro;
+        return cargo;
+    }
+
+    public String getNivelPosgradoInteres() { return nivelPosgradoInteres; }
+    public void setNivelPosgradoInteres(String v) { this.nivelPosgradoInteres = v; }
+
+    public String getFinanciamientoResto() { return financiamientoResto; }
+    public void setFinanciamientoResto(String v) { this.financiamientoResto = v; }
+
+    public String getFinanciamientoFuturo() { return financiamientoFuturo; }
+    public void setFinanciamientoFuturo(String v) { this.financiamientoFuturo = v; }
+
+    public String getFinanciamientoFuturoResto() { return financiamientoFuturoResto; }
+    public void setFinanciamientoFuturoResto(String v) { this.financiamientoFuturoResto = v; }
+
+    public Boolean getAutorizaContacto() { return autorizaContacto; }
+    public void setAutorizaContacto(Boolean v) { this.autorizaContacto = Boolean.TRUE.equals(v); }
 
     public LocalDateTime getHoraInicio() { return horaInicio; }
     public void setHoraInicio(LocalDateTime v) { this.horaInicio = v; }

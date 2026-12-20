@@ -28,8 +28,8 @@ public class PanelEstadisticas extends VerticalLayout {
                 .set("margin", "1rem 0 0.25rem 0");
 
         Paragraph descripcion = new Paragraph(
-                "Métricas de tendencia central (Media, Mediana, Moda), dispersión (Desviación, Varianza, CV) " +
-                "y posición calculadas a partir de las respuestas cuantitativas de los graduados (ARCUSUR).");
+                "Métricas de tendencia central (Media, Mediana, Moda), dispersión (Desviación estándar s, Varianza muestral s² con denominador n - 1, CV) " +
+                "y posición (Q1, Q3, IQR, P90). Todos los cálculos usan precisión completa; el redondeo se aplica únicamente al mostrar los resultados (PM-17).");
         descripcion.getStyle()
                 .set("color", "#555555")
                 .set("font-size", "0.9rem")

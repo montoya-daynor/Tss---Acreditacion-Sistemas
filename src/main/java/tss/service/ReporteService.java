@@ -20,6 +20,7 @@ public class ReporteService {
     private static final DateTimeFormatter FMT = DateTimeFormatter.ofPattern("dd/MM/yyyy HH:mm");
 
     private final RespuestaTituladoService tituladoService;
+    private final PrivacidadService privacidadService = new PrivacidadService();
 
     public ReporteService(RespuestaTituladoService tituladoService) {
         this.tituladoService = tituladoService;
@@ -143,13 +144,14 @@ public class ReporteService {
         double rango = max - min;
 
         double[] cuartiles = calcularCuartiles(ordenados);
-        double q1 = cuartiles[0];
-        double q2 = cuartiles[1];
-        double q3 = cuartiles[2];
-        double iqr = Math.max(0.0, q3 - q1);
+        double q1Raw = cuartiles[0];
+        double q2Raw = cuartiles[1];
+        double q3Raw = cuartiles[2];
+        double iqrRaw = Math.max(0.0, q3Raw - q1Raw);
 
         double p90 = calcularPercentil(ordenados, 90.0);
-        List<Double> outliers = detectarOutliers(ordenados, q1, q3);
+        // PM-17: Detectar outliers con cuartiles e IQR sin redondeo intermedio
+        List<Double> outliers = detectarOutliers(ordenados, q1Raw, q3Raw);
         String asimetria = determinarAsimetria(media, mediana);
 
         return new MetricaEstadistica(
@@ -163,10 +165,10 @@ public class ReporteService {
                 redondear(min, 2),
                 redondear(max, 2),
                 redondear(rango, 2),
-                redondear(q1, 2),
-                redondear(q2, 2),
-                redondear(q3, 2),
-                redondear(iqr, 2),
+                redondear(q1Raw, 2),
+                redondear(q2Raw, 2),
+                redondear(q3Raw, 2),
+                redondear(iqrRaw, 2),
                 redondear(p90, 2),
                 outliers,
                 asimetria,
@@ -213,16 +215,10 @@ public class ReporteService {
         return metricas;
     }
 
-    // CONVERSIÓN DE RESPUESTAS TIPO LIKERT A VALOR NUMÉRICO PARA EL CÁLCULO
+    // PM-09: Conversión unificada de Likert 1–4 (acepta tanto "1 - ..." como texto solo)
     private Double convertirLikertANumero(String texto) {
-        if (texto == null) return null;
-        return switch (texto.trim()) {
-            case "Totalmente en desacuerdo" -> 1.0;
-            case "En desacuerdo" -> 2.0;
-            case "De acuerdo" -> 3.0;
-            case "Totalmente de acuerdo" -> 4.0;
-            default -> null;
-        };
+        Integer codigo = EncuestaCatalogos.likertCodigo(texto);
+        return codigo != null ? codigo.doubleValue() : null;
     }
 
     private double redondear(double valor, int decimales) {
@@ -336,13 +332,13 @@ public class ReporteService {
                 .collect(Collectors.toList());
     }
 
-    // AUXILIARES MATEMÁTICOS Y ESTADÍSTICOS
+    // PM-17: Mediana sin redondeo intermedio para cálculos internos consistentes
     public double calcularMediana(List<Double> ordenados) {
         if (ordenados == null || ordenados.isEmpty()) return 0.0;
         int n = ordenados.size();
         return n % 2 == 1
-                ? redondear(ordenados.get(n / 2), 2)
-                : redondear((ordenados.get((n / 2) - 1) + ordenados.get(n / 2)) / 2.0, 2);
+                ? ordenados.get(n / 2)
+                : (ordenados.get((n / 2) - 1) + ordenados.get(n / 2)) / 2.0;
     }
 
     public double calcularDesv(List<Double> ordenados) {
@@ -383,7 +379,7 @@ public class ReporteService {
         List<Double> upperHalf = ordenados.subList(n % 2 == 1 ? (n / 2) + 1 : n / 2, n);
         double q1 = calcularMediana(lowerHalf);
         double q3 = calcularMediana(upperHalf);
-        return new double[]{redondear(q1, 2), redondear(q2, 2), redondear(q3, 2)};
+        return new double[]{q1, q2, q3};
     }
 
     public double calcularPercentil(List<Double> ordenados, double percentil) {
@@ -536,8 +532,10 @@ public class ReporteService {
             topAreaPct = (double) freqAreas.get(0).get("porcentaje");
         }
 
-        // 4. Nivel Más Buscado
-        List<Map<String, Object>> freqNivel = calcularFrecuenciaRelativa(datos, RespuestaTitulado::getNivelPosgrado);
+        // 4. Nivel Más Buscado (separando posgrado cursado vs interés futuro PM-07)
+        List<Map<String, Object>> freqNivel = calcularFrecuenciaRelativa(datos, r ->
+                (r.getNivelPosgradoInteres() != null && !r.getNivelPosgradoInteres().isBlank())
+                        ? r.getNivelPosgradoInteres() : r.getNivelPosgrado());
         String topNivel = "-";
         long topNivelCant = 0;
         double topNivelPct = 0.0;
@@ -639,22 +637,28 @@ public class ReporteService {
         return "Crédito / Patrocinio";
     }
 
-    // DISTRIBUCIÓN SIMPLE DE FUENTES DE FINANCIAMIENTO
+    // DISTRIBUCIÓN SIMPLE DE FUENTES DE FINANCIAMIENTO (PM-08: beca parcial + resto cuentan ambas fuentes, 1 participante)
     public List<Map<String, Object>> calcularDistribucionFuentes(List<RespuestaTitulado> datos) {
         List<RespuestaTitulado> conFuente = datos.stream()
                 .filter(r -> r.getFinanciamientoPosgrado() != null && !r.getFinanciamientoPosgrado().isBlank())
                 .collect(Collectors.toList());
 
-        int total = conFuente.size();
+        int totalParticipantes = conFuente.size();
         Map<String, Long> freq = new LinkedHashMap<>();
 
-        // Inicializamos las fuentes canónicas de la HU3
         String[] orden = {"Recursos Propios", "Beca Parcial", "Beca Total", "Crédito / Patrocinio"};
         for (String f : orden) freq.put(f, 0L);
 
         for (RespuestaTitulado r : conFuente) {
             String norm = normalizarFuenteFinanciamiento(r.getFinanciamientoPosgrado());
             freq.merge(norm, 1L, Long::sum);
+            // PM-08: si recibió beca parcial e indicó cómo cubrió el resto, sumar también la fuente complementaria sin duplicar participantes
+            if ("Beca Parcial".equals(norm) && r.getFinanciamientoResto() != null && !r.getFinanciamientoResto().isBlank()) {
+                String restoNorm = normalizarFuenteFinanciamiento(r.getFinanciamientoResto());
+                if (!restoNorm.equals(norm)) {
+                    freq.merge(restoNorm, 1L, Long::sum);
+                }
+            }
         }
 
         List<Map<String, Object>> lista = new ArrayList<>();
@@ -663,7 +667,7 @@ public class ReporteService {
                 Map<String, Object> fila = new LinkedHashMap<>();
                 fila.put("categoria", entry.getKey());
                 fila.put("cantidad", entry.getValue());
-                fila.put("porcentaje", total > 0 ? redondear(entry.getValue() * 100.0 / total, 1) : 0.0);
+                fila.put("porcentaje", totalParticipantes > 0 ? redondear(entry.getValue() * 100.0 / totalParticipantes, 1) : 0.0);
                 lista.add(fila);
             }
         }
@@ -712,13 +716,22 @@ public class ReporteService {
             totalColumna.put(c, sumC);
         }
 
-        // Frecuencias esperadas y Chi-cuadrada
+        // Frecuencias esperadas, Chi-cuadrada y CRITERIO DE COCHRAN (PM-15)
         Map<String, Map<String, Double>> esperados = new LinkedHashMap<>();
         double chiCuadrada = 0.0;
 
-        int filasActivas = (int) totalFila.values().stream().filter(v -> v > 0).count();
-        int colsActivas = (int) totalColumna.values().stream().filter(v -> v > 0).count();
+        List<String> filasActivasLista = totalFila.entrySet().stream()
+                .filter(e -> e.getValue() > 0).map(Map.Entry::getKey).toList();
+        List<String> colsActivasLista = totalColumna.entrySet().stream()
+                .filter(e -> e.getValue() > 0).map(Map.Entry::getKey).toList();
+
+        int filasActivas = filasActivasLista.size();
+        int colsActivas = colsActivasLista.size();
         int gl = Math.max(1, (Math.max(1, filasActivas) - 1) * (Math.max(1, colsActivas) - 1));
+
+        int totalCeldasActivas = 0;
+        int celdasMenor1 = 0;
+        int celdasMenor5 = 0;
 
         for (String f : observados.keySet()) {
             long rf = totalFila.getOrDefault(f, 0L);
@@ -728,6 +741,12 @@ public class ReporteService {
                 double eij = n > 0 ? (rf * (double) cc) / n : 0.0;
                 espRow.put(c, redondear(eij, 2));
 
+                if (rf > 0 && cc > 0) {
+                    totalCeldasActivas++;
+                    if (eij < 1.0) celdasMenor1++;
+                    if (eij < 5.0) celdasMenor5++;
+                }
+
                 if (eij > 0) {
                     long oij = observados.get(f).getOrDefault(c, 0L);
                     chiCuadrada += Math.pow(oij - eij, 2) / eij;
@@ -736,10 +755,21 @@ public class ReporteService {
             esperados.put(f, espRow);
         }
 
-        chiCuadrada = redondear(chiCuadrada, 2);
-        double pValor = calcularPValorChiCuadrada(chiCuadrada, gl);
-        pValor = redondear(pValor, 4);
-        boolean existeDependencia = pValor < 0.05;
+        double pctMenor5 = totalCeldasActivas > 0 ? (celdasMenor5 * 100.0) / totalCeldasActivas : 0.0;
+        boolean cochranIncumplido = totalCeldasActivas > 0 && (celdasMenor1 > 0 || pctMenor5 >= 20.0);
+        String advertenciaCochran = cochranIncumplido
+                ? String.format("Advertencia (Criterio de Cochran): %d celda(s) tienen frecuencia esperada < 1 y %.1f%% (%d/%d) son < 5 (límite recomendado: < 20%%). El resultado de χ² puede ser poco fiable; no se emite conclusión automática.",
+                        celdasMenor1, pctMenor5, celdasMenor5, totalCeldasActivas)
+                : "";
+
+        double pValorRaw = calcularPValorChiCuadrada(chiCuadrada, gl);
+        double chiMostrar = redondear(chiCuadrada, 2);
+        double pValorMostrar = redondear(pValorRaw, 4);
+        boolean existeDependencia = pValorRaw < 0.05;
+
+        String conclusion = cochranIncumplido
+                ? "Resultado no concluyente (incumple criterio de Cochran)"
+                : (existeDependencia ? "Existe dependencia (p < 0.05)" : "Son independientes (p ≥ 0.05)");
 
         Map<String, Object> resultado = new LinkedHashMap<>();
         resultado.put("filas", new ArrayList<>(observados.keySet()));
@@ -749,13 +779,17 @@ public class ReporteService {
         resultado.put("totalFila", totalFila);
         resultado.put("totalColumna", totalColumna);
         resultado.put("totalGeneral", n);
-        resultado.put("chiCuadrada", chiCuadrada);
+        resultado.put("chiCuadrada", chiMostrar);
         resultado.put("gradosLibertad", gl);
-        resultado.put("pValor", pValor);
+        resultado.put("pValor", pValorMostrar);
         resultado.put("existeDependencia", existeDependencia);
-        resultado.put("conclusionPrueba", existeDependencia
-                ? "Existe dependencia financiera (p < 0.05)"
-                : "Son independientes (p ≥ 0.05)");
+        resultado.put("cochranIncumplido", cochranIncumplido);
+        resultado.put("celdasMenor1", celdasMenor1);
+        resultado.put("celdasMenor5", celdasMenor5);
+        resultado.put("totalCeldasActivas", totalCeldasActivas);
+        resultado.put("pctMenor5", redondear(pctMenor5, 1));
+        resultado.put("advertenciaCochran", advertenciaCochran);
+        resultado.put("conclusionPrueba", conclusion);
 
         return resultado;
     }
@@ -798,12 +832,14 @@ public class ReporteService {
         kpis.put("gradosLibertad", analisisChi.get("gradosLibertad"));
         kpis.put("pValor", analisisChi.get("pValor"));
         kpis.put("existeDependencia", analisisChi.get("existeDependencia"));
+        kpis.put("cochranIncumplido", analisisChi.get("cochranIncumplido"));
+        kpis.put("advertenciaCochran", analisisChi.get("advertenciaCochran"));
         kpis.put("conclusionPrueba", analisisChi.get("conclusionPrueba"));
 
         return kpis;
     }
 
-    // INTERPRETACIÓN AUTOMÁTICA DEL DIAGNÓSTICO HU3
+    // INTERPRETACIÓN AUTOMÁTICA DEL DIAGNÓSTICO HU3 (RESPETANDO CRITERIO DE COCHRAN PM-15)
     public String generarDiagnosticoHU3(Map<String, Object> kpis) {
         long total = ((Number) kpis.get("total")).longValue();
         if (total == 0) {
@@ -815,6 +851,15 @@ public class ReporteService {
         int gl = ((Number) kpis.get("gradosLibertad")).intValue();
         double pVal = ((Number) kpis.get("pValor")).doubleValue();
         boolean dep = Boolean.TRUE.equals(kpis.get("existeDependencia"));
+        boolean cochranIncumplido = Boolean.TRUE.equals(kpis.get("cochranIncumplido"));
+
+        if (cochranIncumplido) {
+            String adv = String.valueOf(kpis.getOrDefault("advertenciaCochran", ""));
+            return String.format(
+                "El %.1f%% de los titulados financia sus estudios con recursos propios. Se calculó χ² = %.2f (gl = %d, p = %.4f), pero NO se emite una conclusión automática de independencia o dependencia. %s",
+                pctAuto, chi2, gl, pVal, adv
+            );
+        }
 
         String nivelRestriccion = pctAuto > 70.0 ? "una alta vulnerabilidad económica y fuerte restricción" : "una moderada dependencia";
         String resultadoChi = dep
@@ -829,6 +874,230 @@ public class ReporteService {
             "El %.1f%% de los titulados financia sus estudios con recursos propios, evidenciando %s al acceso de becas y financiamiento externo. Al cruzar el nivel de posgrado con la fuente de financiamiento mediante la prueba Chi-Cuadrada (χ² = %.2f, gl = %d, p = %.4f), %s, %s",
             pctAuto, nivelRestriccion, chi2, gl, pVal, resultadoChi, accionRecomendada
         );
+    }
+
+    // ─── PM-15: CRUCE GENÉRICO DE DOS VARIABLES CATEGÓRICAS + COCHRAN ─────────
+    public static final List<String> VARIABLES_CRUCE = List.of(
+            "Nivel de Posgrado",
+            "Fuente de Financiamiento",
+            "Ocupación / Cargo",
+            "Sector Laboral",
+            "Situación Laboral",
+            "Satisfacción con Formación",
+            "Concordancia con Mercado",
+            "Área de Interés Posgrado",
+            "Rango de Edad",
+            "Género"
+    );
+
+    public String extraerValorVariable(RespuestaTitulado r, String variable) {
+        if (r == null || variable == null) return null;
+        String val = switch (variable) {
+            case "Nivel de Posgrado" -> (r.getNivelPosgrado() != null && !r.getNivelPosgrado().isBlank())
+                    ? normalizarNivelPosgrado(r.getNivelPosgrado()) : null;
+            case "Fuente de Financiamiento" -> (r.getFinanciamientoPosgrado() != null && !r.getFinanciamientoPosgrado().isBlank())
+                    ? normalizarFuenteFinanciamiento(r.getFinanciamientoPosgrado()) : null;
+            case "Ocupación / Cargo" -> r.getOcupacionEfectiva();
+            case "Sector Laboral" -> r.getSector();
+            case "Situación Laboral" -> r.getSituacionLaboral();
+            case "Satisfacción con Formación" -> normalizarSatisfaccionFormacion(r.getSatisfaccionFormacion());
+            case "Concordancia con Mercado" -> normalizarSatisfaccionFormacion(r.getConcordanciaMercado());
+            case "Área de Interés Posgrado" -> normalizarAreaInteresPosgrado(r.getAreaInteresPosgrado());
+            case "Rango de Edad" -> r.getEdad();
+            case "Género" -> r.getGenero();
+            default -> null;
+        };
+        if (val == null) return null;
+        String t = val.trim();
+        return (t.isEmpty() || t.equals("-") || t.equalsIgnoreCase("n/a")) ? null : t;
+    }
+
+    public Map<String, Object> calcularContingenciaGenerica(List<RespuestaTitulado> datos, String varFila, String varColumna) {
+        Map<String, Map<String, Long>> observados = new LinkedHashMap<>();
+        Set<String> colsSet = new LinkedHashSet<>();
+        long n = 0;
+
+        for (RespuestaTitulado r : datos) {
+            String f = extraerValorVariable(r, varFila);
+            String c = extraerValorVariable(r, varColumna);
+            if (f != null && c != null) {
+                observados.computeIfAbsent(f, k -> new LinkedHashMap<>()).merge(c, 1L, Long::sum);
+                colsSet.add(c);
+                n++;
+            }
+        }
+
+        List<String> filas = new ArrayList<>(observados.keySet());
+        List<String> columnas = new ArrayList<>(colsSet);
+
+        Map<String, Long> totalFila = new LinkedHashMap<>();
+        for (String f : filas) {
+            totalFila.put(f, observados.get(f).values().stream().mapToLong(Long::longValue).sum());
+        }
+        Map<String, Long> totalColumna = new LinkedHashMap<>();
+        for (String c : columnas) {
+            long sumC = 0;
+            for (String f : filas) sumC += observados.get(f).getOrDefault(c, 0L);
+            totalColumna.put(c, sumC);
+        }
+
+        Map<String, Map<String, Double>> esperados = new LinkedHashMap<>();
+        double chi2 = 0.0;
+        int totalCeldas = 0, celdasMenor1 = 0, celdasMenor5 = 0;
+
+        for (String f : filas) {
+            long rf = totalFila.get(f);
+            Map<String, Double> espRow = new LinkedHashMap<>();
+            for (String c : columnas) {
+                long cc = totalColumna.get(c);
+                double eij = n > 0 ? (rf * (double) cc) / n : 0.0;
+                espRow.put(c, redondear(eij, 2));
+                if (rf > 0 && cc > 0) {
+                    totalCeldas++;
+                    if (eij < 1.0) celdasMenor1++;
+                    if (eij < 5.0) celdasMenor5++;
+                }
+                if (eij > 0) {
+                    long oij = observados.get(f).getOrDefault(c, 0L);
+                    chi2 += Math.pow(oij - eij, 2) / eij;
+                }
+            }
+            esperados.put(f, espRow);
+        }
+
+        int gl = (filas.size() >= 2 && columnas.size() >= 2) ? (filas.size() - 1) * (columnas.size() - 1) : 1;
+        double pValRaw = (n > 0 && filas.size() >= 2 && columnas.size() >= 2) ? calcularPValorChiCuadrada(chi2, gl) : 1.0;
+        double pctMenor5 = totalCeldas > 0 ? (celdasMenor5 * 100.0) / totalCeldas : 0.0;
+        boolean cochranIncumplido = totalCeldas > 0 && (celdasMenor1 > 0 || pctMenor5 >= 20.0);
+        String adv = cochranIncumplido
+                ? String.format("Advertencia (Criterio de Cochran): %d celda(s) con E < 1 y %.1f%% (%d/%d) con E < 5. El resultado puede ser poco fiable; no se da una conclusión automática.",
+                        celdasMenor1, pctMenor5, celdasMenor5, totalCeldas)
+                : "";
+
+        boolean dep = pValRaw < 0.05;
+        String conclusion = (n == 0 || filas.size() < 2 || columnas.size() < 2)
+                ? "Datos insuficientes para ejecutar la prueba (se requieren al menos 2 categorías por variable)."
+                : (cochranIncumplido
+                    ? "Resultado no concluyente (incumple criterio de Cochran)"
+                    : (dep ? "Existe asociación estadística (p < 0.05)" : "Variables independientes (p ≥ 0.05)"));
+
+        Map<String, Object> res = new LinkedHashMap<>();
+        res.put("varFila", varFila);
+        res.put("varColumna", varColumna);
+        res.put("filas", filas);
+        res.put("columnas", columnas);
+        res.put("observados", observados);
+        res.put("esperados", esperados);
+        res.put("totalFila", totalFila);
+        res.put("totalColumna", totalColumna);
+        res.put("totalGeneral", n);
+        res.put("chiCuadrada", redondear(chi2, 2));
+        res.put("gradosLibertad", gl);
+        res.put("pValor", redondear(pValRaw, 4));
+        res.put("existeDependencia", dep);
+        res.put("cochranIncumplido", cochranIncumplido);
+        res.put("celdasMenor1", celdasMenor1);
+        res.put("celdasMenor5", celdasMenor5);
+        res.put("totalCeldasActivas", totalCeldas);
+        res.put("pctMenor5", redondear(pctMenor5, 1));
+        res.put("advertenciaCochran", adv);
+        res.put("conclusionPrueba", conclusion);
+        return res;
+    }
+
+    // ─── PM-05: CARACTERIZACIÓN DE EMPRENDIMIENTOS ────────────────────────────
+    public Map<String, Object> calcularCaracterizacionEmprendimientos(List<RespuestaTitulado> datos) {
+        List<RespuestaTitulado> emprendedores = datos.stream()
+                .filter(r -> EncuestaCatalogos.esSituacionEmprendedor(r.getSituacionLaboral())
+                        || (r.getOrigenEmprendimiento() != null && !r.getOrigenEmprendimiento().isBlank()))
+                .toList();
+        int totalEncuestados = datos.size();
+        int totalEmprendedores = emprendedores.size();
+        int noAplica = totalEncuestados - totalEmprendedores;
+
+        Map<String, Object> res = new LinkedHashMap<>();
+        res.put("totalEncuestados", totalEncuestados);
+        res.put("totalEmprendedores", totalEmprendedores);
+        res.put("noAplica", noAplica);
+        res.put("origen", resumirVariableEmprendedor(emprendedores, noAplica, RespuestaTitulado::getOrigenEmprendimiento));
+        res.put("entregable", resumirVariableEmprendedor(emprendedores, noAplica, RespuestaTitulado::getTipoEntregable));
+        res.put("satisfaccion", resumirVariableEmprendedor(emprendedores, noAplica, RespuestaTitulado::getSatisfaccionNegocio));
+        return res;
+    }
+
+    private Map<String, Object> resumirVariableEmprendedor(List<RespuestaTitulado> emprendedores,
+                                                           int noAplica,
+                                                           Function<RespuestaTitulado, String> extractor) {
+        Map<String, Long> conteos = new LinkedHashMap<>();
+        int validos = 0;
+        int enBlanco = 0;
+
+        for (RespuestaTitulado r : emprendedores) {
+            String raw = extractor.apply(r);
+            if (raw == null || raw.isBlank() || raw.trim().equals("-") || raw.trim().equalsIgnoreCase("n/a")) {
+                enBlanco++;
+            } else {
+                validos++;
+                conteos.merge(raw.trim(), 1L, Long::sum);
+            }
+        }
+
+        final int denom = validos;
+        List<Map<String, Object>> categorias = conteos.entrySet().stream()
+                .sorted(Map.Entry.<String, Long>comparingByValue().reversed())
+                .map(e -> {
+                    Map<String, Object> row = new LinkedHashMap<>();
+                    row.put("categoria", e.getKey());
+                    row.put("cantidad", e.getValue());
+                    row.put("porcentaje", denom > 0 ? redondear(e.getValue() * 100.0 / denom, 1) : 0.0);
+                    return row;
+                })
+                .toList();
+
+        Map<String, Object> info = new LinkedHashMap<>();
+        info.put("validos", validos);
+        info.put("enBlanco", enBlanco);
+        info.put("noAplica", noAplica);
+        info.put("totalEmprendedores", emprendedores.size());
+        info.put("categorias", categorias);
+        return info;
+    }
+
+    // ─── PM-16: FILTRADO POR SEGMENTO (SITUACIÓN LABORAL Y EXPERIENCIA) ──────
+    public static final List<String> RANGOS_EXPERIENCIA_FILTRO = List.of(
+            "Todos",
+            "0 a 1 año",
+            "Más de 1 a 3 años (Junior)",
+            "Más de 3 a 5 años",
+            "Más de 5 a 10 años",
+            "Más de 10 años",
+            "Sin dato"
+    );
+
+    public List<RespuestaTitulado> filtrarPorSegmento(List<RespuestaTitulado> datos,
+                                                      String situacionFiltro,
+                                                      String rangoExperiencia) {
+        return datos.stream().filter(r -> {
+            if (situacionFiltro != null && !situacionFiltro.isBlank() && !"Todas".equals(situacionFiltro)) {
+                if (r.getSituacionLaboral() == null || !r.getSituacionLaboral().equals(situacionFiltro)) {
+                    return false;
+                }
+            }
+            if (rangoExperiencia != null && !rangoExperiencia.isBlank() && !"Todos".equals(rangoExperiencia)) {
+                Double exp = r.getAniosVidaProfesionalDecimalCalculado();
+                boolean coincide = switch (rangoExperiencia) {
+                    case "0 a 1 año" -> exp != null && exp >= 0.0 && exp <= 1.0;
+                    case "Más de 1 a 3 años (Junior)" -> exp != null && exp > 1.0 && exp <= 3.0;
+                    case "Más de 3 a 5 años" -> exp != null && exp > 3.0 && exp <= 5.0;
+                    case "Más de 5 a 10 años" -> exp != null && exp > 5.0 && exp <= 10.0;
+                    case "Más de 10 años" -> exp != null && exp > 10.0;
+                    case "Sin dato" -> exp == null;
+                    default -> true;
+                };
+                if (!coincide) return false;
+            }
+            return true;
+        }).toList();
     }
 
     // ─── ALGORITMOS MATEMÁTICOS PARA CÁLCULO DE VALOR P CHI-CUADRADA ─────────
@@ -905,8 +1174,20 @@ public class ReporteService {
 
 
 
-    // EXPORTA EXCEL PROFESIONAL CON MÚLTIPLES HOJAS Y ESTILOS INSTITUCIONALES
+    // EXPORTA EXCEL PÚBLICO ANONIMIZADO (PM-03, PM-09, PM-13, PM-17)
     public ByteArrayInputStream exportarExcel() throws IOException {
+        return generarExcel(false);
+    }
+
+    // EXPORTA EXCEL AUTORIZADO (SOLO ROLE_ADMIN) CON CONTACTOS CONSENTIDOS (PM-13)
+    public ByteArrayInputStream exportarExcelAutorizado(boolean autorizado) throws IOException {
+        if (!autorizado) {
+            throw new org.springframework.security.access.AccessDeniedException("Acceso denegado: solo personal autorizado puede exportar datos de contacto.");
+        }
+        return generarExcel(true);
+    }
+
+    private ByteArrayInputStream generarExcel(boolean incluirContactosConsentidos) throws IOException {
         List<RespuestaTitulado> datos = tituladoService.listarTodos();
         try (XSSFWorkbook wb = new XSSFWorkbook()) {
 
@@ -921,7 +1202,7 @@ public class ReporteService {
             XSSFCellStyle estFreqPct  = estiloFreqPct(wb);
 
             crearHojaPortada(wb, estPortada, datos.size());
-            crearHojaDatos(wb, datos, estTitulo, estHeader, estDatoPar, estDatoImpar);
+            crearHojaDatos(wb, datos, incluirContactosConsentidos, estTitulo, estHeader, estDatoPar, estDatoImpar);
             crearHojaFrecuencia(wb, datos, "Satisfacción Formación",
                     RespuestaTitulado::getSatisfaccionFormacion, estTitulo, estFreqH, estFreqD, estFreqPct);
             crearHojaFrecuencia(wb, datos, "Área de Interés",
@@ -931,7 +1212,7 @@ public class ReporteService {
             crearHojaFrecuencia(wb, datos, "Concordancia Mercado",
                     RespuestaTitulado::getConcordanciaMercado, estTitulo, estFreqH, estFreqD, estFreqPct);
             crearHojaMatriz(wb, datos, estTitulo, estFreqH, estFreqD);
-            crearHojaEstadisticas(wb, calcularEstadisticasDescriptivas(datos), estTitulo, estFreqH, estFreqD);
+            crearHojaEstadisticas(wb, calcularEstadisticasDescriptivas(datos), datos.size(), estTitulo, estFreqH, estFreqD);
 
             ByteArrayOutputStream out = new ByteArrayOutputStream();
             wb.write(out);
@@ -974,67 +1255,97 @@ public class ReporteService {
         }
     }
 
-    // HOJA 2: DATOS COMPLETOS CON TODOS LOS CAMPOS
+    // HOJA 2: DATOS COMPLETOS (ANONIMIZADOS EN EXPORTACIÓN PÚBLICA PM-03, PM-13)
     private void crearHojaDatos(XSSFWorkbook wb, List<RespuestaTitulado> datos,
+            boolean incluirContactosConsentidos,
             XSSFCellStyle estTitulo, XSSFCellStyle estHeader,
             XSSFCellStyle estPar, XSSFCellStyle estImpar) {
         Sheet s = wb.createSheet("Datos Completos");
 
-        // TÍTULO
+        List<String> cols = new ArrayList<>(List.of(
+            "Código", "Fecha Registro", "Edad", "Género",
+            "Realizó Posgrado", "Posgrado Cursado", "Institución Posgrado", "Financiamiento Cursado", "Resto Beca Parcial", "Nombre Programa",
+            "Interesado Posgrado", "Posgrado Deseado", "Área Interés", "Institución Interés", "Financiamiento Futuro", "Opinión FCyT",
+            "Año Egreso", "Años Experiencia", "Años Desempleado", "Situación Laboral", "Ocupación", "Sector", "Primer Empleo",
+            "Motivo No Trabaja", "Tiempo 1er Empleo", "Cantidad Empleos",
+            "Origen Emprendimiento", "Tipo Entregable", "Satisfacción Negocio",
+            "Satisfacción (1-4)", "Satisfacción (Texto)", "Concordancia (1-4)", "Concordancia (Texto)",
+            "Comentario (Sanitizado)"
+        ));
+        if (incluirContactosConsentidos) {
+            cols.add("Autoriza Contacto");
+            cols.add("Email Contacto");
+            cols.add("Teléfono Contacto");
+            cols.add("LinkedIn");
+        }
+
         Row tRow = s.createRow(0);
         tRow.setHeightInPoints(20);
         Cell tCell = tRow.createCell(0);
-        tCell.setCellValue("Respuestas Individuales — Titulados Ingeniería en Sistemas");
+        tCell.setCellValue(incluirContactosConsentidos
+                ? "Respuestas Individuales (Uso Autorizado — Contactos Consentidos)"
+                : "Respuestas Individuales (Copia Pública Anonimizada)");
         tCell.setCellStyle(estTitulo);
-        s.addMergedRegion(new CellRangeAddress(0, 0, 0, 19));
+        s.addMergedRegion(new CellRangeAddress(0, 0, 0, cols.size() - 1));
 
-        // ENCABEZADOS
-        String[] cols = {
-            "ID", "Fecha Registro", "Edad", "Género",
-            "Realizó Posgrado", "Nivel Posgrado", "Institución Posgrado", "Financiamiento Posgrado", "Nombre Programa",
-            "Interesado Posgrado", "Área Interés", "Institución Interés", "Opinión Posgrado FCyT",
-            "Años Vida Prof.", "Años Desempleado", "Situación Laboral", "Primer Empleo",
-            "Tiempo 1er Empleo", "Cantidad Empleos", "Satisfacción Formación", "Concordancia Mercado"
-        };
         Row hRow = s.createRow(1);
         hRow.setHeightInPoints(18);
-        for (int i = 0; i < cols.length; i++) {
+        for (int i = 0; i < cols.size(); i++) {
             Cell c = hRow.createCell(i);
-            c.setCellValue(cols[i]);
+            c.setCellValue(cols.get(i));
             c.setCellStyle(estHeader);
-            s.setColumnWidth(i, 5500);
+            s.setColumnWidth(i, 5200);
         }
 
-        // DATOS
         int rowNum = 2;
         for (RespuestaTitulado r : datos) {
             Row row = s.createRow(rowNum);
             XSSFCellStyle est = (rowNum % 2 == 0) ? estPar : estImpar;
-            setCelda(row, 0,  str(r.getId()), est);
-            setCelda(row, 1,  r.getFechaRegistro() != null ? r.getFechaRegistro().format(FMT) : "", est);
-            setCelda(row, 2,  str(r.getEdad()), est);
-            setCelda(row, 3,  str(r.getGenero()), est);
-            setCelda(row, 4,  bool(r.getRealizoPosgrado()), est);
-            setCelda(row, 5,  str(r.getNivelPosgrado()), est);
-            setCelda(row, 6,  str(r.getInstitucionPosgrado()), est);
-            setCelda(row, 7,  str(r.getFinanciamientoPosgrado()), est);
-            setCelda(row, 8,  str(r.getNombrePrograma()), est);
-            setCelda(row, 9,  bool(r.getInteresadoPosgrado()), est);
-            setCelda(row, 10, str(r.getAreaInteresPosgrado()), est);
-            setCelda(row, 11, str(r.getInstitucionInteresPosgrado()), est);
-            setCelda(row, 12, str(r.getOpinionPosgradoFcyt()), est);
-            setCelda(row, 13, str(r.getAniosVidaProfesional()), est);
-            setCelda(row, 14, str(r.getAniosDesempleado()), est);
-            setCelda(row, 15, str(r.getSituacionLaboral()), est);
-            setCelda(row, 16, bool(r.getPrimerEmpleo()), est);
-            setCelda(row, 17, str(r.getTiempoPrimerEmpleo()), est);
-            setCelda(row, 18, str(r.getCantidadEmpleos()), est);
-            setCelda(row, 19, str(r.getSatisfaccionFormacion()), est);
-            setCelda(row, 20, str(r.getConcordanciaMercado()), est);
+            int c = 0;
+            setCelda(row, c++, r.getCodigoRespuestaEfectivo(), est);
+            setCelda(row, c++, r.getFechaRegistro() != null ? r.getFechaRegistro().format(FMT) : "", est);
+            setCelda(row, c++, str(r.getEdad()), est);
+            setCelda(row, c++, str(r.getGenero()), est);
+            setCelda(row, c++, bool(r.getRealizoPosgrado()), est);
+            setCelda(row, c++, str(r.getNivelPosgrado()), est);
+            setCelda(row, c++, str(r.getInstitucionPosgrado()), est);
+            setCelda(row, c++, str(r.getFinanciamientoPosgrado()), est);
+            setCelda(row, c++, str(r.getFinanciamientoResto()), est);
+            setCelda(row, c++, privacidadService.sanitizarTexto(str(r.getNombrePrograma())), est);
+            setCelda(row, c++, bool(r.getInteresadoPosgrado()), est);
+            setCelda(row, c++, str(r.getNivelPosgradoInteres()), est);
+            setCelda(row, c++, str(r.getAreaInteresPosgrado()), est);
+            setCelda(row, c++, str(r.getInstitucionInteresPosgrado()), est);
+            setCelda(row, c++, str(r.getFinanciamientoFuturo()), est);
+            setCelda(row, c++, str(r.getOpinionPosgradoFcyt()), est);
+            setCelda(row, c++, str(r.getAnioEgreso()), est);
+            setCelda(row, c++, str(r.getAniosVidaProfesionalDecimalCalculado()), est);
+            setCelda(row, c++, str(r.getAniosDesempleadoDecimalCalculado()), est);
+            setCelda(row, c++, str(r.getSituacionLaboral()), est);
+            setCelda(row, c++, str(r.getOcupacionEfectiva()), est);
+            setCelda(row, c++, str(r.getSector()), est);
+            setCelda(row, c++, bool(r.getPrimerEmpleo()), est);
+            setCelda(row, c++, str(r.getRazonNoTrabaja()), est);
+            setCelda(row, c++, str(r.getTiempoPrimerEmpleo()), est);
+            setCelda(row, c++, str(r.getCantidadEmpleos()), est);
+            setCelda(row, c++, str(r.getOrigenEmprendimiento()), est);
+            setCelda(row, c++, str(r.getTipoEntregable()), est);
+            setCelda(row, c++, str(r.getSatisfaccionNegocio()), est);
+            setCelda(row, c++, str(EncuestaCatalogos.likertCodigo(r.getSatisfaccionFormacion())), est);
+            setCelda(row, c++, str(EncuestaCatalogos.likertEtiquetaDesdeEntrada(r.getSatisfaccionFormacion())), est);
+            setCelda(row, c++, str(EncuestaCatalogos.likertCodigo(r.getConcordanciaMercado())), est);
+            setCelda(row, c++, str(EncuestaCatalogos.likertEtiquetaDesdeEntrada(r.getConcordanciaMercado())), est);
+            setCelda(row, c++, privacidadService.sanitizarTexto(str(r.getAsignaturaVentajaOtra())), est);
+            if (incluirContactosConsentidos) {
+                boolean aut = Boolean.TRUE.equals(r.getAutorizaContacto());
+                setCelda(row, c++, aut ? "Sí" : "No", est);
+                setCelda(row, c++, aut ? str(r.getEmailContacto()) : "", est);
+                setCelda(row, c++, aut ? str(r.getTelefonoContacto()) : "", est);
+                setCelda(row, c++, aut ? str(r.getLinkedin()) : "", est);
+            }
             rowNum++;
         }
 
-        // FILA TOTAL
         Row totRow = s.createRow(rowNum);
         Cell totLabel = totRow.createCell(0);
         totLabel.setCellValue("TOTAL DE RESPUESTAS: " + datos.size());
@@ -1154,8 +1465,8 @@ public class ReporteService {
         Cell gt = totRow.createCell(areas.length + 1); gt.setCellValue(gran); gt.setCellStyle(estHeader);
     }
 
-    // HOJA DE MÉTRICAS ESTADÍSTICAS COMPLETAS (ARCUSUR Y CALIDAD)
-    private void crearHojaEstadisticas(XSSFWorkbook wb, List<MetricaEstadistica> metricas,
+    // HOJA DE MÉTRICAS ESTADÍSTICAS COMPLETAS (ARCUSUR Y CONSISTENCIA PM-17)
+    private void crearHojaEstadisticas(XSSFWorkbook wb, List<MetricaEstadistica> metricas, int totalRegistros,
             XSSFCellStyle estTitulo, XSSFCellStyle estHeader, XSSFCellStyle estDato) {
         Sheet s = wb.createSheet("Estadísticas");
         s.setColumnWidth(0, 11000);
@@ -1174,20 +1485,21 @@ public class ReporteService {
         s.setColumnWidth(13, 3000);
         s.setColumnWidth(14, 8000);
         s.setColumnWidth(15, 3000);
+        s.setColumnWidth(16, 4000);
 
         Row tRow = s.createRow(0);
         tRow.setHeightInPoints(20);
         Cell tCell = tRow.createCell(0);
-        tCell.setCellValue("Análisis Estadístico Descriptivo — Tendencia Central, Dispersión y Posición (ARCUSUR)");
+        tCell.setCellValue("Análisis Estadístico Descriptivo — Varianza muestral s² (n-1), Criterio de Tukey (PM-17)");
         tCell.setCellStyle(estTitulo);
-        s.addMergedRegion(new CellRangeAddress(0, 0, 0, 15));
+        s.addMergedRegion(new CellRangeAddress(0, 0, 0, 16));
 
         Row hRow = s.createRow(1);
         hRow.setHeightInPoints(16);
         String[] headers = {
             "Variable Evaluada", "Media (x̄)", "Mediana (Me)", "Moda (Mo)", "Desv. Estándar (s)",
             "Varianza (s²)", "CV (%)", "Mínimo", "Máximo", "Rango (R)", "Q1", "Q3", "IQR", "P90",
-            "Distribución", "Muestra (N)"
+            "Distribución", "Válidos (N)", "Excluidos (sin dato)"
         };
         for (int i = 0; i < headers.length; i++) {
             Cell c = hRow.createCell(i);
@@ -1214,21 +1526,43 @@ public class ReporteService {
             Cell c13 = row.createCell(13); c13.setCellValue(m.percentil90()); c13.setCellStyle(estDato);
             Cell c14 = row.createCell(14); c14.setCellValue(m.asimetria()); c14.setCellStyle(estDato);
             Cell c15 = row.createCell(15); c15.setCellValue(m.muestra()); c15.setCellStyle(estDato);
+            Cell c16 = row.createCell(16); c16.setCellValue(Math.max(0, totalRegistros - m.muestra())); c16.setCellStyle(estDato);
         }
+
+        Row notaRow = s.createRow(rowNum + 1);
+        notaRow.createCell(0).setCellValue("Nota metodológica: varianza muestral s² = Σ(xᵢ - x̄)² / (n - 1). Valores atípicos por Tukey (fuera de [Q1 - 1.5·IQR, Q3 + 1.5·IQR]). Redondeo aplicado únicamente al mostrar.");
     }
 
-    // EXPORTA CSV COMPLETO CON TODOS LOS CAMPOS Y ESCAPE RFC 4180
+    // EXPORTA CSV PÚBLICO ANONIMIZADO (PM-03, PM-09, PM-13)
     public ByteArrayInputStream exportarCsv() {
+        return generarCsv(false);
+    }
+
+    // EXPORTA CSV AUTORIZADO (SOLO ROLE_ADMIN) CON CONTACTOS CONSENTIDOS (PM-13)
+    public ByteArrayInputStream exportarCsvAutorizado(boolean autorizado) {
+        if (!autorizado) {
+            throw new org.springframework.security.access.AccessDeniedException("Acceso denegado: solo personal autorizado puede descargar datos de contacto.");
+        }
+        return generarCsv(true);
+    }
+
+    private ByteArrayInputStream generarCsv(boolean incluirContactosConsentidos) {
         List<RespuestaTitulado> datos = tituladoService.listarTodos();
         StringBuilder sb = new StringBuilder('\uFEFF'); // BOM para Excel
-        sb.append("ID,Fecha Registro,Edad,Género,Realizó Posgrado,Nivel Posgrado,")
-          .append("Institución Posgrado,Financiamiento Posgrado,Nombre Programa,")
-          .append("Interesado Posgrado,Área Interés,Institución Interés,Opinión Posgrado FCyT,")
-          .append("Años Vida Prof.,Años Desempleado,Situación Laboral,Primer Empleo,")
-          .append("Tiempo 1er Empleo,Cantidad Empleos,Satisfacción Formación,Concordancia Mercado\n");
+        sb.append("Código,Fecha Registro,Edad,Género,Realizó Posgrado,Posgrado Cursado,")
+          .append("Institución Posgrado,Financiamiento Cursado,Resto Beca Parcial,Nombre Programa,")
+          .append("Interesado Posgrado,Posgrado Deseado,Área Interés,Institución Interés,Financiamiento Futuro,Opinión Posgrado FCyT,")
+          .append("Año Egreso,Años Experiencia,Años Desempleado,Situación Laboral,Ocupación,Sector,Primer Empleo,")
+          .append("Motivo No Trabaja,Tiempo 1er Empleo,Cantidad Empleos,")
+          .append("Origen Emprendimiento,Tipo Entregable,Satisfacción Negocio,")
+          .append("Satisfacción (1-4),Satisfacción (Texto),Concordancia (1-4),Concordancia (Texto),Comentario Sanitizado");
+        if (incluirContactosConsentidos) {
+            sb.append(",Autoriza Contacto,Email Contacto,Teléfono Contacto,LinkedIn");
+        }
+        sb.append("\n");
 
         for (RespuestaTitulado r : datos) {
-            sb.append(csv(r.getId())).append(",")
+            sb.append(csv(r.getCodigoRespuestaEfectivo())).append(",")
               .append(csv(r.getFechaRegistro() != null ? r.getFechaRegistro().format(FMT) : "")).append(",")
               .append(csv(r.getEdad())).append(",")
               .append(csv(r.getGenero())).append(",")
@@ -1236,19 +1570,40 @@ public class ReporteService {
               .append(csv(r.getNivelPosgrado())).append(",")
               .append(csv(r.getInstitucionPosgrado())).append(",")
               .append(csv(r.getFinanciamientoPosgrado())).append(",")
-              .append(csv(r.getNombrePrograma())).append(",")
+              .append(csv(r.getFinanciamientoResto())).append(",")
+              .append(csv(privacidadService.sanitizarTexto(r.getNombrePrograma()))).append(",")
               .append(csv(bool(r.getInteresadoPosgrado()))).append(",")
+              .append(csv(r.getNivelPosgradoInteres())).append(",")
               .append(csv(r.getAreaInteresPosgrado())).append(",")
               .append(csv(r.getInstitucionInteresPosgrado())).append(",")
+              .append(csv(r.getFinanciamientoFuturo())).append(",")
               .append(csv(r.getOpinionPosgradoFcyt())).append(",")
-              .append(csv(r.getAniosVidaProfesional())).append(",")
-              .append(csv(r.getAniosDesempleado())).append(",")
+              .append(csv(r.getAnioEgreso())).append(",")
+              .append(csv(r.getAniosVidaProfesionalDecimalCalculado())).append(",")
+              .append(csv(r.getAniosDesempleadoDecimalCalculado())).append(",")
               .append(csv(r.getSituacionLaboral())).append(",")
+              .append(csv(r.getOcupacionEfectiva())).append(",")
+              .append(csv(r.getSector())).append(",")
               .append(csv(bool(r.getPrimerEmpleo()))).append(",")
+              .append(csv(r.getRazonNoTrabaja())).append(",")
               .append(csv(r.getTiempoPrimerEmpleo())).append(",")
               .append(csv(r.getCantidadEmpleos())).append(",")
-              .append(csv(r.getSatisfaccionFormacion())).append(",")
-              .append(csv(r.getConcordanciaMercado())).append("\n");
+              .append(csv(r.getOrigenEmprendimiento())).append(",")
+              .append(csv(r.getTipoEntregable())).append(",")
+              .append(csv(r.getSatisfaccionNegocio())).append(",")
+              .append(csv(EncuestaCatalogos.likertCodigo(r.getSatisfaccionFormacion()))).append(",")
+              .append(csv(EncuestaCatalogos.likertEtiquetaDesdeEntrada(r.getSatisfaccionFormacion()))).append(",")
+              .append(csv(EncuestaCatalogos.likertCodigo(r.getConcordanciaMercado()))).append(",")
+              .append(csv(EncuestaCatalogos.likertEtiquetaDesdeEntrada(r.getConcordanciaMercado()))).append(",")
+              .append(csv(privacidadService.sanitizarTexto(r.getAsignaturaVentajaOtra())));
+            if (incluirContactosConsentidos) {
+                boolean aut = Boolean.TRUE.equals(r.getAutorizaContacto());
+                sb.append(",").append(csv(aut ? "Sí" : "No"))
+                  .append(",").append(csv(aut ? r.getEmailContacto() : ""))
+                  .append(",").append(csv(aut ? r.getTelefonoContacto() : ""))
+                  .append(",").append(csv(aut ? r.getLinkedin() : ""));
+            }
+            sb.append("\n");
         }
         return new ByteArrayInputStream(sb.toString().getBytes(StandardCharsets.UTF_8));
     }

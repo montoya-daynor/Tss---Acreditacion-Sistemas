@@ -2,6 +2,8 @@ package tss.view;
 
 import com.vaadin.flow.component.applayout.AppLayout;
 import com.vaadin.flow.component.applayout.DrawerToggle;
+import com.vaadin.flow.component.button.Button;
+import com.vaadin.flow.component.button.ButtonVariant;
 import com.vaadin.flow.component.html.*;
 import com.vaadin.flow.component.icon.Icon;
 import com.vaadin.flow.component.icon.VaadinIcon;
@@ -12,12 +14,16 @@ import com.vaadin.flow.component.orderedlayout.VerticalLayout;
 import com.vaadin.flow.component.sidenav.SideNav;
 import com.vaadin.flow.component.sidenav.SideNavItem;
 import com.vaadin.flow.router.RouterLayout;
-import com.vaadin.flow.theme.lumo.LumoUtility;
+import com.vaadin.flow.router.RouterLink;
+import tss.security.SecurityService;
 
 // LAYOUT PRINCIPAL CON SIDEBAR DE NAVEGACIÓN INSTITUCIONAL
 public class MainLayout extends AppLayout implements RouterLayout {
 
-    public MainLayout() {
+    private final SecurityService securityService;
+
+    public MainLayout(SecurityService securityService) {
+        this.securityService = securityService;
         setPrimarySection(Section.DRAWER);
         addToDrawer(buildSidebar());
         addToNavbar(buildNavbar());
@@ -34,8 +40,53 @@ public class MainLayout extends AppLayout implements RouterLayout {
             .set("font-size", "1rem")
             .set("color", "#003366");
 
-        HorizontalLayout navbar = new HorizontalLayout(toggle, appName);
+        HorizontalLayout left = new HorizontalLayout(toggle, appName);
+        left.setAlignItems(FlexComponent.Alignment.CENTER);
+        left.setSpacing(true);
+
+        HorizontalLayout right = new HorizontalLayout();
+        right.setAlignItems(FlexComponent.Alignment.CENTER);
+        right.setSpacing(true);
+
+        if (securityService != null && securityService.isAuthenticated()) {
+            Span badge = new Span("Autorizado: " + securityService.getAuthenticatedUsername());
+            badge.getStyle()
+                .set("font-size", "0.8rem")
+                .set("font-weight", "600")
+                .set("color", "#0f5132")
+                .set("background", "#d1e7dd")
+                .set("padding", "0.2rem 0.6rem")
+                .set("border-radius", "999px");
+
+            Button btnLogout = new Button("Cerrar sesión", new Icon(VaadinIcon.SIGN_OUT),
+                    e -> securityService.logout());
+            btnLogout.addThemeVariants(ButtonVariant.LUMO_SMALL, ButtonVariant.LUMO_TERTIARY);
+            right.add(badge, btnLogout);
+        } else {
+            Span badgePublico = new Span("Vista pública (anonimizada)");
+            badgePublico.getStyle()
+                .set("font-size", "0.78rem")
+                .set("color", "#475569")
+                .set("background", "#f1f5f9")
+                .set("padding", "0.2rem 0.6rem")
+                .set("border-radius", "999px");
+
+            RouterLink loginLink = new RouterLink("Acceso autorizado", LoginView.class);
+            loginLink.getStyle()
+                .set("font-size", "0.85rem")
+                .set("font-weight", "600")
+                .set("color", "#003366")
+                .set("text-decoration", "none")
+                .set("border", "1px solid #cbd5e1")
+                .set("padding", "0.25rem 0.65rem")
+                .set("border-radius", "6px");
+
+            right.add(badgePublico, loginLink);
+        }
+
+        HorizontalLayout navbar = new HorizontalLayout(left, right);
         navbar.setAlignItems(FlexComponent.Alignment.CENTER);
+        navbar.setJustifyContentMode(FlexComponent.JustifyContentMode.BETWEEN);
         navbar.setWidthFull();
         navbar.getStyle().set("padding", "0 1rem");
         return navbar;

@@ -3,16 +3,18 @@ package tss;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
-import tss.entity.RespuestaEmpleador;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.transaction.annotation.Transactional;
 import tss.service.CsvEmpleadoresImportService;
-import tss.service.RespuestaEmpleadorService;
 
+import java.io.ByteArrayInputStream;
 import java.io.InputStream;
-import java.util.List;
+import java.nio.charset.StandardCharsets;
 
 import static org.junit.jupiter.api.Assertions.*;
 
 @SpringBootTest
+@Transactional
 public class CsvEmpleadoresImportServiceTest {
 
     static {
@@ -23,71 +25,41 @@ public class CsvEmpleadoresImportServiceTest {
     private CsvEmpleadoresImportService importService;
 
     @Autowired
-    private RespuestaEmpleadorService empleadorService;
+    private JdbcTemplate jdbcTemplate;
 
     @Test
-    void testImportEmpleadoresCsvOficial() throws Exception {
-        try (InputStream is = getClass().getResourceAsStream("/encuesta_empleadores.csv")) {
-            assertNotNull(is, "El archivo encuesta_empleadores.csv debe existir en classpath");
+    void testImportEmpleadoresNoDestructivoYSanitizado() {
+        Integer antes = jdbcTemplate.queryForObject("SELECT count(*) FROM respuesta_empleador", Integer.class);
+        assertNotNull(antes);
 
-            var result = importService.importar(is);
-            assertTrue(result.isExito(), "La importación debe ser exitosa: " + result.getMensaje());
-            assertEquals(53, result.getFilasImportadas(), "Deben importarse exactamente 53 registros");
+        String csv = "codigo_empresa;nombre_organizacion;ubicacion;area_referente;estado_encuesta;numero_anexo\n"
+                + "EMP-TEST-901;Empresa Prueba SA;Cochabamba;juan@empresa.bo;Invitación recibida;Anexo 9\n";
 
-            List<RespuestaEmpleador> lista = empleadorService.listarTodos();
-            assertEquals(53, lista.size(), "La lista en el servicio debe contener 53 empleadores");
+        var r1 = importService.importar(new ByteArrayInputStream(csv.getBytes(StandardCharsets.UTF_8)));
+        assertTrue(r1.isExito(), r1.getMensaje());
+        assertEquals(1, r1.getFilasImportadas());
 
-            // Verificar primer registro
-            RespuestaEmpleador primero = lista.stream().filter(r -> r.getId() == 1L).findFirst().orElse(null);
-            assertNotNull(primero);
-            assertEquals("Tribunal Departamental de Justicia", primero.getNombreOrganizacion());
-            assertEquals("Público", primero.getTipoOrganizacion());
-            assertEquals("Grande", primero.getTamanoOrganizacion());
-            assertEquals("Soporte técnico y mantenimiento de sistemas", primero.getRubro());
-            assertEquals("SI", primero.getContratoIngenieros5Anios());
-            assertEquals("Sí, alta probabilidad", primero.getPrevisionContratacion());
-            assertEquals("Ciberseguridad", primero.getAreasEmergentes());
-            assertEquals("Totalmente de acuerdo", primero.getLkConfianzaFormadora());
-        }
+        String areaGuardada = jdbcTemplate.queryForObject(
+                "SELECT area_referente FROM respuesta_empleador WHERE codigo_empresa = 'EMP-TEST-901'", String.class);
+        assertEquals("Área no informada", areaGuardada, "Nunca debe guardarse un correo personal como referente");
+
+        // Recargar el mismo archivo: no borra ni duplica
+        var r2 = importService.importar(new ByteArrayInputStream(csv.getBytes(StandardCharsets.UTF_8)));
+        assertEquals(0, r2.getFilasImportadas());
+        assertEquals(1, r2.getFilasDuplicadas());
+
+        Integer despues = jdbcTemplate.queryForObject("SELECT count(*) FROM respuesta_empleador", Integer.class);
+        assertEquals(antes + 1, despues);
     }
 
     @Test
-    void testImportEmpleadoresCsvNuevo80Filas() throws Exception {
-        try {
-            try (InputStream is = getClass().getResourceAsStream("/encuesta_empleadores_nuevo.csv")) {
-                assertNotNull(is, "El archivo encuesta_empleadores_nuevo.csv debe existir en classpath");
-
-                var result = importService.importar(is);
-                assertTrue(result.isExito(), "La importación del nuevo CSV debe ser exitosa: " + result.getMensaje());
-                assertEquals(80, result.getFilasImportadas(), "Deben importarse exactamente 80 registros");
-
-                List<RespuestaEmpleador> lista = empleadorService.listarTodos();
-                assertEquals(80, lista.size(), "La lista en el servicio debe contener 80 empleadores");
-
-                // Verificar primer registro (id generado secuencialmente 1L)
-                RespuestaEmpleador primero = lista.stream().filter(r -> r.getId() == 1L).findFirst().orElse(null);
-                assertNotNull(primero, "El primer registro con ID=1 debe existir");
-                assertEquals("Tribunal Departamental de Justicia", primero.getNombreOrganizacion());
-                assertEquals("Público", primero.getTipoOrganizacion());
-                assertEquals("Grande", primero.getTamanoOrganizacion());
-                assertEquals("SI", primero.getContratoIngenieros5Anios());
-                assertEquals("Sí, alta probabilidad", primero.getPrevisionContratacion());
-                assertEquals("SI", primero.getCargoTecnico());
-                assertEquals("SI", primero.getCargoEspecialista());
-                assertEquals("NO", primero.getCargoApoyo());
-                assertEquals("Totalmente de acuerdo", primero.getLkConfianzaFormadora());
-
-                // Verificar último registro (id generado secuencialmente 80L)
-                RespuestaEmpleador ultimo = lista.stream().filter(r -> r.getId() == 80L).findFirst().orElse(null);
-                assertNotNull(ultimo, "El último registro con ID=80 debe existir");
-            }
-        } finally {
-            // Re-establecer los 53 empleadores oficiales para preservar el estado original
-            try (InputStream is = getClass().getResourceAsStream("/encuesta_empleadores.csv")) {
-                if (is != null) {
-                    importService.importar(is);
-                }
-            }
+    void testPreviewEmpleadoresCsvOficial() throws Exception {
+        try (InputStream is = getClass().getResourceAsStream("/encuesta_empleadores.csv")) {
+            assertNotNull(is, "El archivo encuesta_empleadores.csv debe existir en classpath");
+            var preview = importService.previsualizar(is);
+            assertEquals(53, preview.totalFilasLeidas());
+            assertEquals(0, preview.filasRechazadas(), "Errores: " + preview.errores());
+            assertTrue(preview.columnasObligatoriasFaltantes().isEmpty());
         }
     }
 }
