@@ -23,81 +23,82 @@ public class TablaRespuestas extends Grid<RespuestaTitulado> {
         super(RespuestaTitulado.class, false);
         PrivacidadService priv = privacidad != null ? privacidad : new PrivacidadService();
 
-        addColumn(RespuestaTitulado::getCodigoRespuestaEfectivo).setHeader("Código").setAutoWidth(true).setFrozen(true);
-        addColumn(RespuestaTitulado::getHoraInicio).setHeader("Hora Inicio").setAutoWidth(true);
+        addColumn(RespuestaTitulado::getCodigoRespuestaEfectivo).setHeader("Código").setWidth("110px").setFlexGrow(0).setFrozen(true);
+        addColumn(RespuestaTitulado::getHoraInicio).setHeader("Hora Inicio").setWidth("160px").setResizable(true);
 
         // Datos personales (NO identificables)
-        addColumn(RespuestaTitulado::getEdad).setHeader("Edad").setAutoWidth(true);
-        addColumn(RespuestaTitulado::getGenero).setHeader("Género").setAutoWidth(true);
+        addColumn(RespuestaTitulado::getEdad).setHeader("Edad").setWidth("130px").setResizable(true);
+        addColumn(RespuestaTitulado::getGenero).setHeader("Género").setWidth("120px").setResizable(true);
 
         // Formación complementaria cursada (PM-07, PM-08)
-        addColumn(RespuestaTitulado::getTieneFormacionComplementaria).setHeader("¿Realizó Posgrado?").setAutoWidth(true);
-        addColumn(RespuestaTitulado::getNivelProgramaCursado).setHeader("Posgrado Cursado").setAutoWidth(true);
-        addColumn(RespuestaTitulado::getInstitucionCursada).setHeader("Institución Cursada").setAutoWidth(true);
-        addColumn(RespuestaTitulado::getFinanciamientoPrograma).setHeader("Financiamiento Cursado").setAutoWidth(true);
-        addColumn(RespuestaTitulado::getFinanciamientoResto).setHeader("Resto Beca Parcial (Cursado)").setAutoWidth(true);
-        addColumn(r -> priv.sanitizarTexto(r.getNombrePrograma())).setHeader("Nombre Programa").setAutoWidth(true);
+        addColumn(RespuestaTitulado::getTieneFormacionComplementaria).setHeader("¿Realizó Posgrado?").setWidth("130px").setResizable(true);
+        addColumn(RespuestaTitulado::getNivelProgramaCursado).setHeader("Posgrado Cursado").setWidth("140px").setResizable(true);
+        addColumn(RespuestaTitulado::getInstitucionCursada).setHeader("Institución Cursada").setWidth("200px").setResizable(true);
+        addColumn(RespuestaTitulado::getFinanciamientoPrograma).setHeader("Financiamiento Cursado").setWidth("200px").setResizable(true);
+        addColumn(RespuestaTitulado::getFinanciamientoResto).setHeader("Resto Beca Parcial (Cursado)").setWidth("180px").setResizable(true);
+        addColumn(r -> priv.sanitizarTexto(r.getNombrePrograma())).setHeader("Nombre Programa").setWidth("220px").setResizable(true);
 
         // Interés futuro de posgrado (PM-07, PM-08)
-        addColumn(RespuestaTitulado::getInteresPosgrado).setHeader("¿Interés Posgrado?").setAutoWidth(true);
-        addColumn(RespuestaTitulado::getNivelPosgradoInteres).setHeader("Posgrado Deseado").setAutoWidth(true);
-        addColumn(RespuestaTitulado::getAreaInteresPosgrado).setHeader("Área Interés").setAutoWidth(true);
-        addColumn(RespuestaTitulado::getInstitucionPreferida).setHeader("Institución Preferida").setAutoWidth(true);
-        addColumn(RespuestaTitulado::getFinanciamientoFuturo).setHeader("Financiamiento Futuro").setAutoWidth(true);
-        addColumn(RespuestaTitulado::getFinanciamientoFuturoResto).setHeader("Resto Beca Parcial (Futuro)").setAutoWidth(true);
-        addColumn(r -> formatearLikert(r.getOpinionPosgradoFcyt())).setHeader("Opinión Posgrado FCyT").setAutoWidth(true);
+        addColumn(RespuestaTitulado::getInteresPosgrado).setHeader("¿Interés Posgrado?").setWidth("130px").setResizable(true);
+        addColumn(RespuestaTitulado::getNivelPosgradoInteres).setHeader("Posgrado Deseado").setWidth("140px").setResizable(true);
+        addColumn(RespuestaTitulado::getAreaInteresPosgrado).setHeader("Área Interés").setWidth("180px").setResizable(true);
+        addColumn(RespuestaTitulado::getInstitucionPreferida).setHeader("Institución Preferida").setWidth("200px").setResizable(true);
+        addColumn(RespuestaTitulado::getFinanciamientoFuturo).setHeader("Financiamiento Futuro").setWidth("180px").setResizable(true);
+        addColumn(RespuestaTitulado::getFinanciamientoFuturoResto).setHeader("Resto Beca Parcial (Futuro)").setWidth("180px").setResizable(true);
+        addColumn(r -> formatearLikert(r.getOpinionPosgradoFcyt())).setHeader("Opinión Posgrado FCyT").setWidth("170px").setResizable(true);
 
         // Trayectoria laboral (PM-06)
-        addColumn(RespuestaTitulado::getAnioEgreso).setHeader("Año Egreso").setAutoWidth(true);
-        addColumn(RespuestaTitulado::getAniosVidaProfesionalDecimalCalculado).setHeader("Años Experiencia").setAutoWidth(true);
-        addColumn(RespuestaTitulado::getAniosDesempleadoDecimalCalculado).setHeader("Años Desempleo").setAutoWidth(true);
-        addColumn(RespuestaTitulado::getSituacionLaboral).setHeader("Situación Laboral").setAutoWidth(true);
-        addColumn(RespuestaTitulado::getOcupacionEfectiva).setHeader("Ocupación / Cargo").setAutoWidth(true);
-        addColumn(RespuestaTitulado::getSector).setHeader("Sector").setAutoWidth(true);
-        addColumn(r -> priv.sanitizarTexto(r.getEmpresa())).setHeader("Empresa").setAutoWidth(true);
-        addColumn(RespuestaTitulado::getRubro).setHeader("Rubro").setAutoWidth(true);
-        addColumn(RespuestaTitulado::getDepartamento).setHeader("Departamento").setAutoWidth(true);
-        addColumn(RespuestaTitulado::getPertinenciaLabores).setHeader("Pertinencia Labores").setAutoWidth(true);
-        addColumn(RespuestaTitulado::getAntiguedadTrabajoActual).setHeader("Antigüedad").setAutoWidth(true);
-        addColumn(RespuestaTitulado::getRangoRemuneracion).setHeader("Remuneración").setAutoWidth(true);
+        addColumn(RespuestaTitulado::getAnioEgreso).setHeader("Año Egreso").setWidth("110px").setResizable(true);
+        addColumn(RespuestaTitulado::getAniosVidaProfesionalDecimalCalculado).setHeader("Años Experiencia").setWidth("130px").setResizable(true);
+        addColumn(RespuestaTitulado::getAniosDesempleadoDecimalCalculado).setHeader("Años Desempleo").setWidth("130px").setResizable(true);
+        addColumn(RespuestaTitulado::getSituacionLaboral).setHeader("Situación Laboral").setWidth("240px").setResizable(true);
+        addColumn(RespuestaTitulado::getOcupacionEfectiva).setHeader("Ocupación / Cargo").setWidth("180px").setResizable(true);
+        addColumn(RespuestaTitulado::getSector).setHeader("Sector").setWidth("120px").setResizable(true);
+        addColumn(r -> priv.sanitizarTexto(r.getEmpresa())).setHeader("Empresa").setWidth("180px").setResizable(true);
+        addColumn(RespuestaTitulado::getRubro).setHeader("Rubro").setWidth("170px").setResizable(true);
+        addColumn(RespuestaTitulado::getDepartamento).setHeader("Departamento").setWidth("140px").setResizable(true);
+        addColumn(RespuestaTitulado::getPertinenciaLabores).setHeader("Pertinencia Labores").setWidth("170px").setResizable(true);
+        addColumn(RespuestaTitulado::getAntiguedadTrabajoActual).setHeader("Antigüedad").setWidth("150px").setResizable(true);
+        addColumn(RespuestaTitulado::getRangoRemuneracion).setHeader("Remuneración").setWidth("170px").setResizable(true);
 
         // Emprendimiento (PM-05)
-        addColumn(RespuestaTitulado::getOrigenEmprendimiento).setHeader("Origen Emprendimiento").setAutoWidth(true);
-        addColumn(RespuestaTitulado::getTipoEntregable).setHeader("Tipo Entregable").setAutoWidth(true);
-        addColumn(RespuestaTitulado::getFinanciamientoNegocio).setHeader("Financiamiento Negocio").setAutoWidth(true);
-        addColumn(RespuestaTitulado::getSatisfaccionNegocio).setHeader("Satisfacción Negocio").setAutoWidth(true);
-        addColumn(RespuestaTitulado::getImportanciaFormacionNegocio).setHeader("Importancia Formación Negocio").setAutoWidth(true);
+        addColumn(RespuestaTitulado::getOrigenEmprendimiento).setHeader("Origen Emprendimiento").setWidth("170px").setResizable(true);
+        addColumn(RespuestaTitulado::getTipoEntregable).setHeader("Tipo Entregable").setWidth("140px").setResizable(true);
+        addColumn(RespuestaTitulado::getFinanciamientoNegocio).setHeader("Financiamiento Negocio").setWidth("180px").setResizable(true);
+        addColumn(RespuestaTitulado::getSatisfaccionNegocio).setHeader("Satisfacción Negocio").setWidth("160px").setResizable(true);
+        addColumn(RespuestaTitulado::getImportanciaFormacionNegocio).setHeader("Importancia Formación Negocio").setWidth("180px").setResizable(true);
 
         // Trayectoria empleos y no trabajo (PM-11)
-        addColumn(RespuestaTitulado::getEsPrimerEmpleo).setHeader("¿Primer Empleo?").setAutoWidth(true);
-        addColumn(RespuestaTitulado::getRazonNoTrabaja).setHeader("Motivo No Trabaja").setAutoWidth(true);
-        addColumn(RespuestaTitulado::getTrabajoPrevio).setHeader("Trabajo Previo").setAutoWidth(true);
-        addColumn(RespuestaTitulado::getTiempoPrimerEmpleo).setHeader("Tiempo Primer Empleo").setAutoWidth(true);
-        addColumn(RespuestaTitulado::getCantidadEmpleos).setHeader("Cantidad Empleos").setAutoWidth(true);
+        addColumn(RespuestaTitulado::getEsPrimerEmpleo).setHeader("¿Primer Empleo?").setWidth("130px").setResizable(true);
+        addColumn(RespuestaTitulado::getRazonNoTrabaja).setHeader("Motivo No Trabaja").setWidth("200px").setResizable(true);
+        addColumn(RespuestaTitulado::getTrabajoPrevio).setHeader("Trabajo Previo").setWidth("130px").setResizable(true);
+        addColumn(RespuestaTitulado::getTiempoPrimerEmpleo).setHeader("Tiempo Primer Empleo").setWidth("180px").setResizable(true);
+        addColumn(RespuestaTitulado::getCantidadEmpleos).setHeader("Cantidad Empleos").setWidth("140px").setResizable(true);
 
         // Evaluación curricular (PM-09 + sanitización PM-03)
-        addColumn(r -> formatearLikert(r.getSatisfaccionFormacion())).setHeader("Satisfacción Formación").setAutoWidth(true);
-        addColumn(r -> formatearLikert(r.getConcordanciaFormacion())).setHeader("Concordancia Formación").setAutoWidth(true);
-        addColumn(r -> priv.sanitizarTexto(r.getAspectosUtilesTexto())).setHeader("Aspectos Útiles").setAutoWidth(true);
-        addColumn(r -> priv.sanitizarTexto(r.getAspectosMejorarTexto())).setHeader("Aspectos a Mejorar").setAutoWidth(true);
-        addColumn(r -> priv.sanitizarTexto(r.getAsignaturasVentaja())).setHeader("Asignaturas Ventaja").setAutoWidth(true);
-        addColumn(r -> priv.sanitizarTexto(r.getAsignaturaVentajaOtra())).setHeader("Otra Asignatura / Comentario").setAutoWidth(true);
-        addColumn(r -> priv.sanitizarTexto(r.getAsignaturasPocoUtiles())).setHeader("Asignaturas Poco Útiles").setAutoWidth(true);
+        addColumn(r -> formatearLikert(r.getSatisfaccionFormacion())).setHeader("Satisfacción Formación").setWidth("180px").setResizable(true);
+        addColumn(r -> formatearLikert(r.getConcordanciaFormacion())).setHeader("Concordancia Formación").setWidth("180px").setResizable(true);
+        addColumn(r -> priv.sanitizarTexto(r.getAspectosUtilesTexto())).setHeader("Aspectos Útiles").setWidth("220px").setResizable(true);
+        addColumn(r -> priv.sanitizarTexto(r.getAspectosMejorarTexto())).setHeader("Aspectos a Mejorar").setWidth("220px").setResizable(true);
+        addColumn(r -> priv.sanitizarTexto(r.getAsignaturasVentaja())).setHeader("Asignaturas Ventaja").setWidth("220px").setResizable(true);
+        addColumn(r -> priv.sanitizarTexto(r.getAsignaturaVentajaOtra())).setHeader("Otra Asignatura / Comentario").setWidth("200px").setResizable(true);
+        addColumn(r -> priv.sanitizarTexto(r.getAsignaturasPocoUtiles())).setHeader("Asignaturas Poco Útiles").setWidth("220px").setResizable(true);
 
-        addColumn(RespuestaTitulado::getInteresRedContactos).setHeader("¿Interés Red?").setAutoWidth(true);
+        addColumn(RespuestaTitulado::getInteresRedContactos).setHeader("¿Interés Red?").setWidth("120px").setResizable(true);
 
         // PM-13: Datos de contacto SOLO visibles para personal autorizado (ROLE_ADMIN) con consentimiento
         if (mostrarContactosAutorizados) {
             addColumn(r -> Boolean.TRUE.equals(r.getAutorizaContacto()) ? "Autorizado" : "Sin consentimiento")
-                    .setHeader("Consentimiento").setAutoWidth(true);
+                    .setHeader("Consentimiento").setWidth("150px").setResizable(true);
             addColumn(r -> Boolean.TRUE.equals(r.getAutorizaContacto()) ? safe(r.getEmailContacto()) : "—")
-                    .setHeader("Email Contacto").setAutoWidth(true);
+                    .setHeader("Email Contacto").setWidth("200px").setResizable(true);
             addColumn(r -> Boolean.TRUE.equals(r.getAutorizaContacto()) ? safe(r.getTelefonoContacto()) : "—")
-                    .setHeader("Teléfono").setAutoWidth(true);
+                    .setHeader("Teléfono").setWidth("140px").setResizable(true);
             addColumn(r -> Boolean.TRUE.equals(r.getAutorizaContacto()) ? safe(r.getLinkedin()) : "—")
-                    .setHeader("LinkedIn").setAutoWidth(true);
+                    .setHeader("LinkedIn").setWidth("200px").setResizable(true);
         }
 
+        setPageSize(25);
         setItems(datos);
         setHeight("500px");
         setWidthFull();

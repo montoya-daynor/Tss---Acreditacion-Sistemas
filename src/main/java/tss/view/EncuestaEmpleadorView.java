@@ -58,11 +58,20 @@ public class EncuestaEmpleadorView extends VerticalLayout {
         tabs.setWidthFull();
 
         VerticalLayout panelRespuestas = construirPanelRespuestas(datos, importService, esAdmin, privacidadService);
-        VerticalLayout panelFormulario = construirFormulario(empleadorService, privacidadService);
+        VerticalLayout panelFormulario = new VerticalLayout();
+        panelFormulario.setPadding(false);
+        panelFormulario.setSpacing(true);
+        panelFormulario.setWidthFull();
         panelFormulario.setVisible(false);
+
+        final boolean[] formCargado = {false};
 
         tabs.addSelectedChangeListener(e -> {
             boolean verTabla = e.getSelectedTab() == tabRespuestas;
+            if (!verTabla && !formCargado[0]) {
+                formCargado[0] = true;
+                panelFormulario.add(construirFormulario(empleadorService, privacidadService));
+            }
             panelRespuestas.setVisible(verTabla);
             panelFormulario.setVisible(!verTabla);
             AnimacionUI.animarEntrada(verTabla ? panelRespuestas : panelFormulario);

@@ -3,9 +3,8 @@ package tss.view;
 import com.vaadin.flow.component.Component;
 
 /**
- * Utilidad ligera para aplicar transiciones suaves (fade + desplazamiento sutil)
- * al cambiar de vista en el menú lateral, cambiar de pestaña (Tabs) o mostrar
- * secciones condicionales del formulario.
+ * Utilidad ligera para aplicar transiciones suaves y rápidas (sin forced reflow)
+ * al cambiar de vista, pestaña o sección condicional.
  */
 public final class AnimacionUI {
 
@@ -19,15 +18,14 @@ public final class AnimacionUI {
                 "  style.id = 'tss-smooth-transitions';" +
                 "  style.textContent = `" +
                 "    @keyframes tssFadeSlideIn {" +
-                "      from { opacity: 0; transform: translateY(8px); }" +
+                "      from { opacity: 0; transform: translateY(6px); }" +
                 "      to   { opacity: 1; transform: translateY(0); }" +
                 "    }" +
                 "    .tss-smooth-enter {" +
-                "      animation: tssFadeSlideIn 260ms cubic-bezier(0.22, 1, 0.36, 1) both;" +
-                "      will-change: opacity, transform;" +
+                "      animation: tssFadeSlideIn 160ms cubic-bezier(0.22, 1, 0.36, 1) both;" +
                 "    }" +
                 "    vaadin-tab, vaadin-side-nav-item {" +
-                "      transition: background-color 180ms ease, color 180ms ease, transform 150ms ease;" +
+                "      transition: background-color 120ms ease, color 120ms ease;" +
                 "    }" +
                 "    @media (prefers-reduced-motion: reduce) {" +
                 "      .tss-smooth-enter { animation: none !important; }" +
@@ -41,9 +39,9 @@ public final class AnimacionUI {
     public static void animarEntrada(Component componente) {
         if (componente == null) return;
         componente.getElement().executeJs(
-                "this.classList.remove('tss-smooth-enter');" +
-                "void this.offsetWidth;" +
-                "this.classList.add('tss-smooth-enter');"
+                "const el = this;" +
+                "el.classList.remove('tss-smooth-enter');" +
+                "requestAnimationFrame(() => el.classList.add('tss-smooth-enter'));"
         );
     }
 }

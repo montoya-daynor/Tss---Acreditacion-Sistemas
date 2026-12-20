@@ -12,6 +12,8 @@ import com.vaadin.flow.component.icon.VaadinIcon;
 import com.vaadin.flow.component.orderedlayout.FlexComponent;
 import com.vaadin.flow.component.orderedlayout.HorizontalLayout;
 import com.vaadin.flow.component.orderedlayout.VerticalLayout;
+import com.vaadin.flow.component.tabs.Tab;
+import com.vaadin.flow.component.tabs.Tabs;
 import com.vaadin.flow.router.PageTitle;
 import com.vaadin.flow.router.Route;
 import com.vaadin.flow.server.auth.AnonymousAllowed;
@@ -28,7 +30,7 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Set;
 
-// DASHBOARD HU5: FILTRADO POR SEGMENTO / ESCENARIOS (PM-16), PRIVACIDAD (PM-03, PM-13) Y CONSISTENCIA (PM-17)
+// DASHBOARD HU5: CARGA RÁPIDA POR PESTAÑAS CON RENDERIZADO BAJO DEMANDA + FILTRADO POR SEGMENTO (PM-16)
 @Route(value = "dashboard", layout = MainLayout.class)
 @PageTitle("Dashboard - Análisis de Mercado UMSS")
 @AnonymousAllowed
@@ -40,8 +42,21 @@ public class DashboardView extends VerticalLayout {
     private final boolean esAdmin;
     private final PrivacidadService privacidadService;
 
-    private final VerticalLayout contenedorDinamico = new VerticalLayout();
+    private List<RespuestaTitulado> datosActuales;
+
     private final Span badgeConteo = new Span();
+    private final Tab tabResumen = new Tab("Estadísticas y Calidad");
+    private final Tab tabGraficos = new Tab("Gráficos de Distribución");
+    private final Tab tabTabla = new Tab("Respuestas (Tabla)");
+    private final Tabs tabsContenido = new Tabs(tabResumen, tabGraficos, tabTabla);
+
+    private final VerticalLayout panelResumen = new VerticalLayout();
+    private final VerticalLayout panelGraficos = new VerticalLayout();
+    private final VerticalLayout panelTabla = new VerticalLayout();
+
+    private boolean resumenRenderizado = false;
+    private boolean graficosRenderizados = false;
+    private boolean tablaRenderizada = false;
 
     public DashboardView(RespuestaTituladoService tituladoService,
                          ReporteService reporteService,
@@ -53,16 +68,18 @@ public class DashboardView extends VerticalLayout {
         setWidthFull();
 
         this.todosLosDatos = tituladoService.listarTodos();
+        this.datosActuales = todosLosDatos;
         this.reporteService = reporteService;
         this.graficos = new GraficosFactory(reporteService);
         this.esAdmin = securityService != null && securityService.isAdmin();
         this.privacidadService = privacidadService;
 
-        contenedorDinamico.setPadding(false);
-        contenedorDinamico.setSpacing(true);
-        contenedorDinamico.setWidthFull();
+        configurarPanel(panelResumen);
+        configurarPanel(panelGraficos);
+        configurarPanel(panelTabla);
+        panelGraficos.setVisible(false);
+        panelTabla.setVisible(false);
 
-        // Construir opciones reales de situación laboral presentes en los datos
         Set<String> situacionesSet = new LinkedHashSet<>();
         situacionesSet.add("Todas");
         for (RespuestaTitulado r : todosLosDatos) {
@@ -93,18 +110,24 @@ public class DashboardView extends VerticalLayout {
                 .set("font-weight", "700")
                 .set("font-size", "0.88rem");
 
-        Runnable actualizar = () -> renderizarContenido(
-                reporteService.filtrarPorSegmento(
-                        todosLosDatos,
-                        filtroSituacion.getValue(),
-                        filtroExperiencia.getValue()));
+        Runnable actualizarFiltro = () -> {
+            this.datosActuales = reporteService.filtrarPorSegmento(
+                    todosLosDatos,
+                    filtroSituacion.getValue(),
+                    filtroExperiencia.getValue());
+            badgeConteo.setText("Mostrando " + datosActuales.size() + " de " + todosLosDatos.size() + " titulados");
+            resumenRenderizado = false;
+            graficosRenderizados = false;
+            tablaRenderizada = false;
+            renderizarTabActiva();
+        };
 
-        filtroSituacion.addValueChangeListener(e -> actualizar.run());
-        filtroExperiencia.addValueChangeListener(e -> actualizar.run());
+        filtroSituacion.addValueChangeListener(e -> actualizarFiltro.run());
+        filtroExperiencia.addValueChangeListener(e -> actualizarFiltro.run());
         btnQuitarFiltros.addClickListener(e -> {
             filtroSituacion.setValue("Todas");
             filtroExperiencia.setValue("Todos");
-            actualizar.run();
+            actualizarFiltro.run();
         });
 
         HorizontalLayout barraFiltros = new HorizontalLayout(filtroSituacion, filtroExperiencia, btnQuitarFiltros, badgeConteo);
@@ -118,48 +141,81 @@ public class DashboardView extends VerticalLayout {
                 .set("padding", "0.85rem 1rem")
                 .set("flex-wrap", "wrap");
 
+        tabsContenido.setWidthFull();
+        tabsContenido.addSelectedChangeListener(e -> renderizarTabActiva());
+
         add(
                 new H2("Dashboard — Análisis de Mercado e Indicadores Estadísticos"),
                 new PanelExportacion(reporteService, importService, esAdmin),
                 barraFiltros,
-                contenedorDinamico
+                tabsContenido,
+                panelResumen,
+                panelGraficos,
+                panelTabla
         );
 
-        renderizarContenido(todosLosDatos);
+        badgeConteo.setText("Mostrando " + datosActuales.size() + " de " + todosLosDatos.size() + " titulados");
+        renderizarTabActiva();
     }
 
-    private void renderizarContenido(List<RespuestaTitulado> datos) {
-        contenedorDinamico.removeAll();
-        badgeConteo.setText("Mostrando " + datos.size() + " de " + todosLosDatos.size() + " titulados");
+    private void renderizarTabActiva() {
+        Tab sel = tabsContenido.getSelectedTab();
+        panelResumen.setVisible(sel == tabResumen);
+        panelGraficos.setVisible(sel == tabGraficos);
+        panelTabla.setVisible(sel == tabTabla);
 
-        List<tss.service.MetricaEstadistica> metricas = reporteService.calcularEstadisticasDescriptivas(datos);
+        if (sel == tabResumen) {
+            if (!resumenRenderizado) {
+                panelResumen.removeAll();
+                List<tss.service.MetricaEstadistica> metricas = reporteService.calcularEstadisticasDescriptivas(datosActuales);
+                panelResumen.add(
+                        new PanelEstadisticas(metricas, graficos.metricasEstadisticas(metricas)),
+                        new PanelDistribucionCalidad(datosActuales, reporteService, graficos)
+                );
+                resumenRenderizado = true;
+            }
+            AnimacionUI.animarEntrada(panelResumen);
+        } else if (sel == tabGraficos) {
+            if (!graficosRenderizados) {
+                panelGraficos.removeAll();
+                Div gridBarras = gridResponsivo();
+                gridBarras.add(
+                        seccion("Satisfacción con la Formación",
+                                graficos.barras(datosActuales, RespuestaTitulado::getSatisfaccionFormacion, "Satisfacción")),
+                        seccion("Área de Interés de Posgrado",
+                                graficos.barras(datosActuales, RespuestaTitulado::getAreaInteresPosgrado, "Área de Interés")),
+                        seccion("Fuente de Financiamiento",
+                                graficos.barras(datosActuales, RespuestaTitulado::getFinanciamientoPosgrado, "Financiamiento")),
+                        seccion("Concordancia Formación vs. Mercado",
+                                graficos.barras(datosActuales, RespuestaTitulado::getConcordanciaMercado, "Concordancia"))
+                );
+                panelGraficos.add(
+                        gridBarras,
+                        new H3("Radar: Satisfacción vs. Concordancia"),
+                        graficos.radar(datosActuales),
+                        new H3("Mapa de Calor: Satisfacción vs. Área de Interés"),
+                        graficos.mapaCalor(datosActuales)
+                );
+                graficosRenderizados = true;
+            }
+            AnimacionUI.animarEntrada(panelGraficos);
+        } else if (sel == tabTabla) {
+            if (!tablaRenderizada) {
+                panelTabla.removeAll();
+                panelTabla.add(
+                        new H3("Respuestas Recibidas (" + datosActuales.size() + " de " + todosLosDatos.size() + ")"),
+                        new TablaRespuestas(datosActuales, esAdmin, privacidadService)
+                );
+                tablaRenderizada = true;
+            }
+            AnimacionUI.animarEntrada(panelTabla);
+        }
+    }
 
-        contenedorDinamico.add(
-                new PanelEstadisticas(metricas, graficos.metricasEstadisticas(metricas)),
-                new PanelDistribucionCalidad(datos, reporteService, graficos),
-                new H3("Respuestas Recibidas (" + datos.size() + " de " + todosLosDatos.size() + ")"),
-                new TablaRespuestas(datos, esAdmin, privacidadService)
-        );
-
-        Div gridBarras = gridResponsivo();
-        gridBarras.add(
-                seccion("Satisfacción con la Formación",
-                        graficos.barras(datos, RespuestaTitulado::getSatisfaccionFormacion, "Satisfacción")),
-                seccion("Área de Interés de Posgrado",
-                        graficos.barras(datos, RespuestaTitulado::getAreaInteresPosgrado, "Área de Interés")),
-                seccion("Fuente de Financiamiento",
-                        graficos.barras(datos, RespuestaTitulado::getFinanciamientoPosgrado, "Financiamiento")),
-                seccion("Concordancia Formación vs. Mercado",
-                        graficos.barras(datos, RespuestaTitulado::getConcordanciaMercado, "Concordancia"))
-        );
-        contenedorDinamico.add(gridBarras);
-
-        contenedorDinamico.add(
-                new H3("Radar: Satisfacción vs. Concordancia"),
-                graficos.radar(datos),
-                new H3("Mapa de Calor: Satisfacción vs. Área de Interés"),
-                graficos.mapaCalor(datos)
-        );
+    private void configurarPanel(VerticalLayout p) {
+        p.setPadding(false);
+        p.setSpacing(true);
+        p.setWidthFull();
     }
 
     private Div gridResponsivo() {

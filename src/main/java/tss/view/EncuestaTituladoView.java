@@ -54,11 +54,20 @@ public class EncuestaTituladoView extends VerticalLayout {
         tabs.setWidthFull();
 
         VerticalLayout panelFormulario = construirFormulario(service);
-        VerticalLayout panelRespuestas = construirPanelRespuestas(datos, csvImportService, excelImportService, esAdmin, privacidadService);
+        VerticalLayout panelRespuestas = new VerticalLayout();
+        panelRespuestas.setPadding(false);
+        panelRespuestas.setSpacing(true);
+        panelRespuestas.setWidthFull();
         panelRespuestas.setVisible(false);
+
+        final boolean[] respuestasCargadas = {false};
 
         tabs.addSelectedChangeListener(e -> {
             boolean verForm = e.getSelectedTab() == tabFormulario;
+            if (!verForm && !respuestasCargadas[0]) {
+                respuestasCargadas[0] = true;
+                panelRespuestas.add(construirPanelRespuestas(datos, csvImportService, excelImportService, esAdmin, privacidadService));
+            }
             panelFormulario.setVisible(verForm);
             panelRespuestas.setVisible(!verForm);
             AnimacionUI.animarEntrada(verForm ? panelFormulario : panelRespuestas);
