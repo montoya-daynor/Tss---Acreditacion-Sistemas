@@ -33,23 +33,28 @@ public class CsvEmpleadoresImportServiceTest {
         assertNotNull(antes);
 
         String csv = "codigo_empresa;nombre_organizacion;ubicacion;area_referente;estado_encuesta;numero_anexo\n"
-                + "EMP-TEST-901;Empresa Prueba SA;Cochabamba;juan@empresa.bo;Invitación recibida;Anexo 9\n";
+                + "EMP-TEST-901;Empresa Prueba SA;Cochabamba;juan@empresa.bo;Invitación recibida;Anexo 9\n"
+                + "EMP-TEST-902;;La Paz;Recursos Humanos;Respondida;Anexo 10\n";
 
         var r1 = importService.importar(new ByteArrayInputStream(csv.getBytes(StandardCharsets.UTF_8)));
         assertTrue(r1.isExito(), r1.getMensaje());
-        assertEquals(1, r1.getFilasImportadas());
+        assertEquals(2, r1.getFilasImportadas());
 
         String areaGuardada = jdbcTemplate.queryForObject(
                 "SELECT area_referente FROM respuesta_empleador WHERE codigo_empresa = 'EMP-TEST-901'", String.class);
         assertEquals("Área no informada", areaGuardada, "Nunca debe guardarse un correo personal como referente");
 
+        String nombreFallback = jdbcTemplate.queryForObject(
+                "SELECT nombre_organizacion FROM respuesta_empleador WHERE codigo_empresa = 'EMP-TEST-902'", String.class);
+        assertTrue(nombreFallback.contains("EMP-TEST-902"), "Debe asignar nombre de respaldo cuando viene vacío");
+
         // Recargar el mismo archivo: no borra ni duplica
         var r2 = importService.importar(new ByteArrayInputStream(csv.getBytes(StandardCharsets.UTF_8)));
         assertEquals(0, r2.getFilasImportadas());
-        assertEquals(1, r2.getFilasDuplicadas());
+        assertEquals(2, r2.getFilasDuplicadas());
 
         Integer despues = jdbcTemplate.queryForObject("SELECT count(*) FROM respuesta_empleador", Integer.class);
-        assertEquals(antes + 1, despues);
+        assertEquals(antes + 2, despues);
     }
 
     @Test

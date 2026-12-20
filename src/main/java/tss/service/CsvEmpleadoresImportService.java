@@ -299,9 +299,8 @@ public class CsvEmpleadoresImportService {
 
                 String nombreOrganizacion = cleanString(getCol(fila, map.colNombreOrg));
                 if (nombreOrganizacion == null) {
-                    rechazadas++;
-                    errores.add("Fila " + filaNum + ", nombre de organización: campo obligatorio vacío.");
-                    continue;
+                    nombreOrganizacion = "Organización sin nombre (" + codigoEmpresa + ")";
+                    advertencias.add("Fila " + filaNum + ": nombre de organización vacío; se asignó '" + nombreOrganizacion + "' para conservar el registro.");
                 }
 
                 String nit = cleanString(getCol(fila, map.colNit));
@@ -460,6 +459,8 @@ public class CsvEmpleadoresImportService {
 
         m.colId = findHeader(norm, matched, s -> s.equals("id") || s.equals("identificador") || s.equals("nro") || s.equals("numero"));
         m.colFecha = findHeader(norm, matched, s -> s.contains("fecha") || s.contains("marcatemporal") || s.contains("timestamp"));
+        // Reconocer columna de correo del formulario para no reportarla como desconocida, sin almacenarla ni exponerla (PM-02/PM-03)
+        findHeader(norm, matched, s -> s.contains("direcciondecorreo") || s.equals("correo") || s.equals("correoelectronico"));
         m.colNombreOrg = findHeader(norm, matched, s -> (s.contains("nombre") && (s.contains("empresa") || s.contains("organizacion") || s.contains("institucion"))) || s.equals("nombreorganizacion"));
         m.colTipoOrg = findHeader(norm, matched, s -> (s.contains("tipo") && (s.contains("organizacion") || s.contains("empresa"))) || s.equals("tipoorganizacion"));
         m.colTamanoOrg = findHeader(norm, matched, s -> s.contains("tamano") || s.contains("tamanio"));

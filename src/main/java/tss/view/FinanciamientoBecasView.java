@@ -1,7 +1,5 @@
 package tss.view;
 
-import com.vaadin.flow.component.button.Button;
-import com.vaadin.flow.component.button.ButtonVariant;
 import com.vaadin.flow.component.combobox.ComboBox;
 import com.vaadin.flow.component.html.*;
 import com.vaadin.flow.component.orderedlayout.FlexComponent;
@@ -59,8 +57,11 @@ public class FinanciamientoBecasView extends VerticalLayout {
         selCol.setValue("Fuente de Financiamiento");
         selCol.setWidth("260px");
 
-        Button btnCalcular = new Button("Calcular cruce y χ²");
-        btnCalcular.addThemeVariants(ButtonVariant.LUMO_PRIMARY);
+        Span notaAuto = new Span("El cruce y la prueba χ² se calculan automáticamente al seleccionar las variables.");
+        notaAuto.getStyle()
+                .set("font-size", "0.84rem")
+                .set("color", "#475569")
+                .set("padding-bottom", "0.45rem");
 
         Runnable recalcular = () -> {
             String vf = selFila.getValue();
@@ -76,11 +77,10 @@ public class FinanciamientoBecasView extends VerticalLayout {
             );
         };
 
-        btnCalcular.addClickListener(e -> recalcular.run());
         selFila.addValueChangeListener(e -> recalcular.run());
         selCol.addValueChangeListener(e -> recalcular.run());
 
-        HorizontalLayout barraSelector = new HorizontalLayout(selFila, selCol, btnCalcular);
+        HorizontalLayout barraSelector = new HorizontalLayout(selFila, selCol, notaAuto);
         barraSelector.setAlignItems(FlexComponent.Alignment.END);
         barraSelector.setSpacing(true);
         barraSelector.setWidthFull();
